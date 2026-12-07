@@ -144,7 +144,7 @@ export function TemplateBar({ date, templates }: { date: string; templates: Temp
       </div>
 
       <Dialog open={prompt !== null} onOpenChange={(open) => !open && setPrompt(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Already applied</DialogTitle>
             <DialogDescription>

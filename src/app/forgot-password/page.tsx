@@ -18,7 +18,7 @@ export default async function ForgotPasswordPage() {
   if (session?.user) redirect("/");
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4">
+    <main className="flex min-h-dvh items-center justify-center bg-muted/30 px-4 pb-safe pt-safe">
       <ForgotPasswordForm minPasswordLength={MIN_PASSWORD_LENGTH} />
     </main>
   );

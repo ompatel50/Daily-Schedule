@@ -130,7 +130,7 @@ export function MarkTransferDialog({
 
   return (
     <Dialog open={transaction !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Mark as transfer</DialogTitle>
           <DialogDescription>

@@ -18,6 +18,7 @@ import { isNavItemActive, NAV_GROUPS, NAV_ITEMS } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 import { clearClientUIState } from "@/lib/client-state";
 import { signOutAction } from "@/server/actions/auth";
+import { useUIStore } from "@/store/ui-store";
 
 /**
  * The phone navigation: a menu button opening a slide-over drawer.
@@ -32,20 +33,43 @@ import { signOutAction } from "@/server/actions/auth";
  */
 export function MobileNav({ account }: { account?: { name: string; email: string | null } }) {
   const pathname = usePathname();
-  const [open, setOpen] = React.useState(false);
+  // Shared with the phone tab bar's "More" tab, which opens the same drawer.
+  const open = useUIStore((state) => state.navOpen);
+  const setOpen = useUIStore((state) => state.setNavOpen);
+  // Focus returns to whichever control opened the drawer — the tablet
+  // hamburger (a real Radix trigger) or the tab bar's More button (not one).
+  const openerRef = React.useRef<HTMLElement | null>(null);
+  // A store subscription fires synchronously inside set(), before React
+  // renders the sheet and moves focus into it — the only moment the opener
+  // is still document.activeElement.
+  React.useEffect(
+    () =>
+      useUIStore.subscribe((state, previous) => {
+        if (state.navOpen && !previous.navOpen && document.activeElement instanceof HTMLElement) {
+          openerRef.current = document.activeElement;
+        }
+      }),
+    [],
+  );
 
   // Close after navigation. The dependency is the pathname itself: when a
   // link inside the drawer navigates, the new route closes it.
   React.useEffect(() => {
     setOpen(false);
-  }, [pathname]);
+  }, [pathname, setOpen]);
 
   const itemsByHref = new Map(NAV_ITEMS.map((item) => [item.href, item]));
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="touch-target lg:hidden" aria-label="Open navigation">
+        {/* Phones use the bottom tab bar's More; this trigger is the tablet's. */}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="touch-target hidden md:inline-flex lg:hidden"
+          aria-label="Open navigation"
+        >
           <Menu />
         </Button>
       </SheetTrigger>
@@ -56,6 +80,13 @@ export function MobileNav({ account }: { account?: { name: string; email: string
         className="px-0 pt-safe"
         aria-label="Navigation"
         aria-labelledby={undefined}
+        onCloseAutoFocus={(event) => {
+          const opener = openerRef.current;
+          if (opener && opener.isConnected) {
+            event.preventDefault();
+            opener.focus();
+          }
+        }}
       >
         <SheetHeader className="border-b px-4 pb-3 pt-4">
           <SheetTitle className="flex items-center gap-2">

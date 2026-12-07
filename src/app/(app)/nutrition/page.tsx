@@ -16,6 +16,9 @@ import { macroSplit, totalMacros } from "@/lib/logic/nutrition";
 import { availableUnits } from "@/lib/logic/servings";
 import { average, formatNumber, pct } from "@/lib/utils";
 import { TargetsCard } from "@/components/nutrition/targets-card";
+import { MealHelpersCard, RemainingMacrosCard } from "@/components/nutrition/meal-helpers-card";
+import { QuickTapCard } from "@/components/nutrition/quick-tap-card";
+import { getMealHelpers, getQuickTapDay } from "@/server/nutrition/meal-helpers";
 import {
   getToday,
   getDayNutrition,
@@ -56,7 +59,7 @@ export default async function NutritionPage({
   const date = params.date && isDayKey(params.date) ? params.date : todayKey;
 
   const user = await getUser();
-  const [{ meals, totals }, shortcuts, templates, goals, weekSummaries, targets] =
+  const [{ meals, totals }, shortcuts, templates, goals, weekSummaries, targets, helpers, quickTap] =
     await Promise.all([
       getDayNutrition(date),
       getFoodShortcuts(),
@@ -66,6 +69,8 @@ export default async function NutritionPage({
       getGoalMap(date),
       getSummaries(user.id, shiftDay(date, -13), date),
       getNutritionTargets(date),
+      getMealHelpers(date),
+      getQuickTapDay(date),
     ]);
 
   const calorieGoal = goals.get("calories")?.target ?? 0;
@@ -166,7 +171,7 @@ export default async function NutritionPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="space-y-6 lg:col-span-3">
+        <div className="min-w-0 space-y-6 lg:col-span-3">
           <SectionCard title="Log food" icon={Search} accent="text-domain-nutrition">
             <FoodSearch
               date={date}
@@ -177,6 +182,8 @@ export default async function NutritionPage({
               favoriteIds={Array.from(shortcuts.favoriteIds)}
             />
           </SectionCard>
+
+          <MealHelpersCard view={helpers} />
 
           {templates.length > 0 && (
             <SectionCard
@@ -217,7 +224,11 @@ export default async function NutritionPage({
           </SectionCard>
         </div>
 
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          <RemainingMacrosCard view={helpers} />
+
+          <QuickTapCard view={quickTap} compact />
+
           <TargetsCard view={targets} />
 
           <SectionCard title="Macro split" icon={PieChart} accent="text-domain-nutrition">

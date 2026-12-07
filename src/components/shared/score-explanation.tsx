@@ -50,7 +50,7 @@ export function ScoreExplanation({
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
             Day score · {score.score === null ? "No score" : `${score.score}%`}

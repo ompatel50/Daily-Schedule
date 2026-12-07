@@ -15,7 +15,7 @@ export function Sidebar({ userName }: { userName: string }) {
   const setCommandOpen = useUIStore((state) => state.setCommandOpen);
 
   return (
-    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r bg-card/50 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r bg-card/50 lg:flex">
       <div className="flex h-16 items-center gap-2.5 border-b px-5">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
           <Sparkles className="h-4 w-4" />

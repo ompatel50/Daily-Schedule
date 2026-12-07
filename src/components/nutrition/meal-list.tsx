@@ -260,7 +260,7 @@ function EditEntryDialog({ entry, onClose }: { entry: MealEntryView | null; onCl
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{entry.foodName}</DialogTitle>
         </DialogHeader>
@@ -339,7 +339,7 @@ function SaveTemplateDialog({ meal, onClose }: { meal: MealView | null; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Save as template</DialogTitle>
         </DialogHeader>

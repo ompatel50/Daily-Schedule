@@ -20,6 +20,8 @@ import { clearClientUIState } from "@/lib/client-state";
 import { signOutAction } from "@/server/actions/auth";
 import { useUIStore } from "@/store/ui-store";
 
+const OFF_NAV_TITLES = [{ href: "/water", label: "Water & caffeine" }] as const;
+
 export function Topbar({
   todayKey,
   account,
@@ -32,7 +34,12 @@ export function Topbar({
   const setShortcutsOpen = useUIStore((state) => state.setShortcutsOpen);
   const openQuickAdd = useUIStore((state) => state.openQuickAdd);
 
-  const current = NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname)) ?? NAV_ITEMS[0];
+  const current =
+    NAV_ITEMS.find((item) => isNavItemActive(item.href, pathname)) ??
+    // Routes that live outside the nav (home-screen shortcut targets) still
+    // get their own title rather than claiming to be the Dashboard.
+    OFF_NAV_TITLES.find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ??
+    NAV_ITEMS[0];
 
   return (
     // pt-safe: with viewport-fit=cover the header owns the area under the
@@ -42,7 +49,7 @@ export function Topbar({
       {/* Phone navigation: the slide-over drawer, hidden where the sidebar shows. */}
       <MobileNav account={account} />
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 md:flex-none">
         <h1 className="truncate text-base font-semibold leading-tight">{current.label}</h1>
         {/* The user's day, resolved on the server. Reading the host clock here
             had the chrome insisting it was Wednesday above a page correctly
@@ -73,8 +80,9 @@ export function Topbar({
           <Command />
         </Button>
 
-        {/* The persistent capture affordance — always visible, phones included. */}
-        <Button size="sm" className="touch-target gap-1.5" aria-label="Capture" onClick={() => openQuickAdd()}>
+        {/* The persistent capture affordance. On phones it lives in the
+            middle of the bottom tab bar, where the thumb already is. */}
+        <Button size="sm" className="touch-target hidden gap-1.5 md:inline-flex" aria-label="Capture" onClick={() => openQuickAdd()}>
           <Plus />
           <span className="hidden sm:inline">Add</span>
         </Button>

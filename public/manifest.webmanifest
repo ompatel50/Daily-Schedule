@@ -6,24 +6,43 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#0b1220",
   "theme_color": "#0b1220",
+  "categories": ["productivity", "health", "lifestyle"],
   "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
     {
-      "src": "/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
+      "name": "Scan food",
+      "short_name": "Scan",
+      "description": "Add food by barcode, label photo or a photo of your plate",
+      "url": "/nutrition?add=scan",
+      "icons": [{ "src": "/icons/shortcut-scan.png", "sizes": "96x96", "type": "image/png" }]
     },
     {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
+      "name": "Quick capture",
+      "short_name": "Capture",
+      "description": "One line (or your voice) for a task, meal, expense or reading",
+      "url": "/today?capture=1",
+      "icons": [{ "src": "/icons/shortcut-capture.png", "sizes": "96x96", "type": "image/png" }]
     },
     {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
+      "name": "Log water",
+      "short_name": "Water",
+      "description": "One tap to log water or caffeine",
+      "url": "/water",
+      "icons": [{ "src": "/icons/shortcut-water.png", "sizes": "96x96", "type": "image/png" }]
+    },
+    {
+      "name": "Grocery list",
+      "short_name": "Groceries",
+      "description": "Your shopping list — works offline in the store",
+      "url": "/nutrition/grocery",
+      "icons": [{ "src": "/icons/shortcut-grocery.png", "sizes": "96x96", "type": "image/png" }]
     }
   ]
 }

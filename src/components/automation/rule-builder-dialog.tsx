@@ -367,7 +367,7 @@ export function RuleBuilderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-xl overflow-y-auto">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{initial ? "Edit rule" : "New rule"}</DialogTitle>
           <DialogDescription>

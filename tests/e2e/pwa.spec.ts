@@ -31,6 +31,41 @@ test.describe("PWA files", () => {
     ).toBe(true);
   });
 
+  test("home-screen shortcuts: scan food, capture, water, grocery list", async ({ request }) => {
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    const shortcuts = manifest.shortcuts as Array<{ name: string; url: string; icons: Array<{ src: string }> }>;
+    expect(shortcuts.map((shortcut) => shortcut.name)).toEqual([
+      "Scan food",
+      "Quick capture",
+      "Log water",
+      "Grocery list",
+    ]);
+    for (const shortcut of shortcuts) {
+      expect(shortcut.url.startsWith("/"), shortcut.name).toBe(true);
+      const icon = await request.get(shortcut.icons[0].src);
+      expect(icon.status(), shortcut.icons[0].src).toBe(200);
+      expect(icon.headers()["content-type"]).toContain("image/png");
+    }
+  });
+
+  test("the favicon, launch images and offline fallback are public", async ({ request }) => {
+    for (const path of [
+      "/favicon.ico",
+      "/splash/apple-splash-1170x2532-light.png",
+      "/splash/apple-splash-1290x2796-dark.png",
+      "/offline.html",
+      "/offline.js",
+    ]) {
+      const response = await request.get(path, { maxRedirects: 0 });
+      expect(response.status(), path).toBe(200);
+    }
+    // The worker precaches the fallback and serves it only when a page
+    // navigation fails — never cached HTML of an authenticated page.
+    const worker = await (await request.get("/sw.js")).text();
+    expect(worker).toContain('const OFFLINE_URL = "/offline.html"');
+    expect(worker).toContain('request.mode === "navigate"');
+  });
+
   test("icons and the apple touch icon are served", async ({ request }) => {
     for (const path of [
       "/icons/icon-192.png",
@@ -85,5 +120,11 @@ test.describe("PWA meta", () => {
       "href",
       "/manifest.webmanifest",
     );
+    // Pinch-zoom is never disabled: zoom-on-focus is fixed at its cause.
+    expect(viewport).not.toMatch(/maximum-scale|user-scalable=no/);
+    // A launch image per iPhone screen, in both colour schemes.
+    const splash = page.locator('link[rel="apple-touch-startup-image"]');
+    expect(await splash.count()).toBe(20);
+    await expect(splash.first()).toHaveAttribute("media", /device-width: 375px.*prefers-color-scheme: light/);
   });
 });

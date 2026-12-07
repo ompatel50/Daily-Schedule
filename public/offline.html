@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Offline · Personal OS</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/offline.css">
+</head>
+<body>
+<!--
+  The offline fallback. Served by the service worker when a page cannot be
+  fetched. It holds NO server data: the page is static and public. What it
+  shows comes from this device's own storage — the grocery lists the app
+  saved here while you were online — so you can keep shopping in a store
+  with no signal. Check-offs made here are queued and sent when the app is
+  next online. Signing out clears that storage.
+-->
+<main>
+  <header>
+    <h1>You're offline</h1>
+    <p class="muted">Your schedule, meals and the rest need a connection. Grocery lists saved on this phone still work below, and anything you tick off is synced when you're back online.</p>
+    <button type="button" id="retry" class="primary">Try again</button>
+  </header>
+  <section id="lists" aria-live="polite"></section>
+  <p id="empty" class="muted" hidden>No grocery list is saved on this device yet. Open a list in the app while online and it will be kept here for the store.</p>
+</main>
+<script src="/offline.js"></script>
+</body>
+</html>

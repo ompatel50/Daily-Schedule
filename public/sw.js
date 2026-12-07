@@ -15,22 +15,42 @@
  * "new version ready" notice and posts SKIP_WAITING when the user opts in —
  * see src/components/shared/pwa-register.tsx.
  */
-const SW_VERSION = "personal-os-static-v1";
+const SW_VERSION = "personal-os-static-v2";
 
 const STATIC_CACHE = SW_VERSION;
+
+/**
+ * The offline fallback: a static, public page (no server data) plus its own
+ * script and styles. Precached at install so it exists the first time the
+ * network is gone. When a page NAVIGATION fails, this is what loads; it shows
+ * the grocery lists this device saved in localStorage while online.
+ */
+const OFFLINE_URL = "/offline.html";
+const PRECACHE = [OFFLINE_URL, "/offline.js", "/offline.css", "/icons/icon-192.png", "/manifest.webmanifest"];
 
 function isCacheableStatic(url) {
   if (url.origin !== self.location.origin) return false;
   return (
     url.pathname.startsWith("/_next/static/") ||
     url.pathname.startsWith("/icons/") ||
-    url.pathname === "/manifest.webmanifest"
+    url.pathname.startsWith("/splash/") ||
+    url.pathname === "/manifest.webmanifest" ||
+    PRECACHE.includes(url.pathname)
   );
 }
 
-self.addEventListener("install", () => {
+self.addEventListener("install", (event) => {
   // No skipWaiting: a new worker waits for the user's explicit reload so an
   // open session is never hot-swapped under them.
+  event.waitUntil(
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .catch(() => {
+        // A failed precache must not block install; the fallback simply
+        // isn't available until the next successful install.
+      }),
+  );
 });
 
 self.addEventListener("message", (event) => {
@@ -57,6 +77,18 @@ self.addEventListener("fetch", (event) => {
   } catch {
     return;
   }
+  // Page navigations go to the network, always — HTML is never cached. Only
+  // when the network itself fails is the static offline page shown instead.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(async () => {
+        const fallback = await caches.match(OFFLINE_URL);
+        return fallback || new Response("You're offline.", { status: 503, headers: { "content-type": "text/plain" } });
+      }),
+    );
+    return;
+  }
+
   if (!isCacheableStatic(url)) return; // fall through to the network untouched
 
   // Cache-first: these files are content-hashed, so a hit can never be stale.

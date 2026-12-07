@@ -358,7 +358,7 @@ export function BackupPanel() {
         </p>
 
         <Dialog open={pending !== null} onOpenChange={(open) => !open && dismissPending()}>
-          <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
+          <DialogContent className="sm:max-w-lg">
             {pending && (
               <>
                 <DialogHeader>

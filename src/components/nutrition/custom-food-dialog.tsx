@@ -151,7 +151,7 @@ export function CustomFoodDialog({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Add a custom food</DialogTitle>
           <DialogDescription>

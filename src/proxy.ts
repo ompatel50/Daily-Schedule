@@ -116,6 +116,6 @@ export default async function proxy(request: NextRequest, event: NextFetchEvent)
 export const config = {
   // Protect everything except Next.js internals and the few public files.
   matcher: [
-    "/((?!_next/static|_next/image|icon.svg|favicon.ico|health-template.csv|sw.js|manifest.webmanifest|icons/|api/reminders/run|api/health).*)",
+    "/((?!_next/static|_next/image|icon.svg|favicon.ico|health-template.csv|sw.js|manifest.webmanifest|offline.html|offline.js|offline.css|splash/|icons/|api/reminders/run|api/health).*)",
   ],
 };

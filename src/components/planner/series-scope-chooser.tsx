@@ -217,7 +217,7 @@ export function SeriesScopeChooser({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" onOpenAutoFocus={focusCancel}>
+      <DialogContent className="sm:max-w-md" onOpenAutoFocus={focusCancel}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

@@ -92,7 +92,7 @@ export function UndoImportDialog({
 
   return (
     <Dialog open={batch !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Undo this import?</DialogTitle>
           <DialogDescription>

@@ -79,7 +79,7 @@ export function SetBalanceDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-sm">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>Set balance</DialogTitle>

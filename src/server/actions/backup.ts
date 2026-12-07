@@ -168,6 +168,7 @@ export async function exportBackup(): Promise<ActionResult<BackupFile>> {
     scoreWeights: user.scoreWeights,
     scoreOptionalTasks: user.scoreOptionalTasks,
     onboardingState: user.onboardingState,
+    quickTapPresets: user.quickTapPresets,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };

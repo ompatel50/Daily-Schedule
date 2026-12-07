@@ -45,7 +45,7 @@ const sheetVariants = cva(
         right:
           "inset-y-0 right-0 h-full w-[85vw] max-w-xs border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
         bottom:
-          "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-xl border-t pb-safe data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          "inset-x-0 bottom-[var(--keyboard-inset)] max-h-[calc(100dvh-var(--keyboard-inset)-env(safe-area-inset-top,0px)-0.75rem)] overscroll-contain rounded-t-2xl border-t pb-safe data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
       },
     },
     defaultVariants: { side: "left" },

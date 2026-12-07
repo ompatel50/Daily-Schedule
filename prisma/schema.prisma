@@ -102,6 +102,10 @@ model User {
   /// answering questions must never be one setting away from writing data.
   assistantMode    String  @default("readonly")
 
+  /// Water / caffeine quick-tap presets as JSON (src/lib/logic/quick-tap.ts
+  /// parses it, falling back to defaults). Null = the defaults.
+  quickTapPresets String?
+
   scheduleItems            ScheduleItem[]
   scheduleTemplates        ScheduleTemplate[]
   habits                   Habit[]

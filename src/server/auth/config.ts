@@ -45,6 +45,8 @@ export const authConfig = {
         return true;
       if (pathname.startsWith("/api/auth")) return true;
       if (pathname === "/sw.js" || pathname === "/manifest.webmanifest") return true;
+      // The static offline fallback (public/offline.*): no server data in it.
+      if (pathname.startsWith("/offline.") || pathname.startsWith("/splash/")) return true;
       if (pathname.startsWith("/icons/") || pathname === "/api/reminders/run") return true;
       if (pathname === "/api/health") return true;
       return Boolean(auth?.user);

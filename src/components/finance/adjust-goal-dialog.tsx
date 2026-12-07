@@ -83,7 +83,7 @@ export function AdjustGoalDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-sm">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{goal.name}</DialogTitle>

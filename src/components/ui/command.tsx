@@ -34,11 +34,11 @@ function CommandDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Top-anchored on phones: vertically centered would sit under the iOS
-          keyboard the moment the input focuses. The list gets the remaining
-          height and scrolls internally. */}
+      {/* Phones: a full-height sheet whose bottom rides the keyboard, so the
+          input stays at the top and the list fills what is left and scrolls
+          internally. Larger screens: the centred palette. */}
       <DialogContent
-        className="top-[6dvh] max-h-[80dvh] translate-y-0 overflow-hidden p-0 sm:top-1/2 sm:max-h-[calc(100dvh-2rem)] sm:max-w-2xl sm:-translate-y-1/2"
+        className="h-[calc(100dvh-var(--keyboard-inset)-env(safe-area-inset-top,0px)-0.75rem)] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 pb-0 sm:h-auto sm:max-w-2xl sm:grid-rows-none sm:p-0"
         hideClose
       >
         <DialogTitle className="sr-only">{label}</DialogTitle>
@@ -62,7 +62,7 @@ const CommandInput = React.forwardRef<
     <CommandPrimitive.Input
       ref={ref}
       className={cn(
-        "flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-12 w-full rounded-md bg-transparent py-3 text-base outline-none md:text-sm placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
       {...props}
@@ -80,7 +80,7 @@ const CommandList = React.forwardRef<
     className={cn(
       // Bounded by the visible viewport on phones (minus the input row), a
       // fixed comfortable height on desktop.
-      "max-h-[calc(80dvh-4rem)] overflow-y-auto overflow-x-hidden p-1 sm:max-h-[420px]",
+      "min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-1 sm:max-h-[420px] sm:flex-none",
       className,
     )}
     {...props}

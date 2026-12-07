@@ -138,7 +138,7 @@ export function MealTemplateBar({
       ))}
 
       <Dialog open={conflict !== null} onOpenChange={(open) => !open && setConflict(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Already logged today</DialogTitle>
             <DialogDescription>
@@ -214,7 +214,7 @@ function RenameTemplateDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Rename template</DialogTitle>
         </DialogHeader>
