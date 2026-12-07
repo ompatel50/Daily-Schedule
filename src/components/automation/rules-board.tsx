@@ -239,7 +239,7 @@ export function RulesBoard({
       />
 
       <Dialog open={preview !== null} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Dry run · {preview?.rule.name}</DialogTitle>
             <DialogDescription>
@@ -288,7 +288,7 @@ export function RulesBoard({
       </Dialog>
 
       <Dialog open={history !== null} onOpenChange={(open) => !open && setHistory(null)}>
-        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>History · {history?.rule.name}</DialogTitle>
             <DialogDescription>

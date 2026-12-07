@@ -75,7 +75,7 @@ export function InboxItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+      <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit item" : "Capture"}</DialogTitle>

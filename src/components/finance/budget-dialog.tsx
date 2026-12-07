@@ -137,7 +137,7 @@ export function BudgetDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>{isEdit ? "Edit budget" : "New budget"}</DialogTitle>

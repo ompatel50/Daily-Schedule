@@ -43,7 +43,7 @@ export function StatCard({
   const DeltaIcon = delta === undefined || delta === 0 ? ArrowRight : delta > 0 ? ArrowUpRight : ArrowDownRight;
 
   const card = (
-    <Card className={cn("p-4", href && "h-full transition-colors hover:bg-accent/40")}>
+    <Card className={cn("h-full p-3.5 sm:p-4", href && "transition-colors hover:bg-accent/40")}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
         {Icon && <Icon className={cn("h-4 w-4 shrink-0", accent)} />}

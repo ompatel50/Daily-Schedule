@@ -7237,3 +7237,104 @@ meaningless, rather than showing a disabled row.
 * Label photos are not included in JSON backups (bytes); the extraction JSON is.
 * The assistant remains Ollama-only; the hosted-model call is scoped to label reading and
   is opt-in via `ANTHROPIC_API_KEY`.
+
+# iPhone-native update: eight features + the mobile shell
+
+Branch `claude/personal-os-features-mobile-gndksu`. Phases, in order: (1) mobile
+shell, (2) same-as-yesterday + suggestions, remaining-macros helper, water &
+caffeine quick-tap, (3) recipes, meal planning + grocery list, (4) snap a plated
+meal, voice capture, (5) new correlation candidates, (6) full mobile polish.
+Each phase ends with typecheck, lint, unit, integration and e2e green, iPhone
+screenshots looked at, a commit and a push.
+
+Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
+63 warnings; unit 1,522; integration 587; e2e 148 passed / 2 skipped.
+
+## Phase 1 — the mobile shell
+
+### Audit: what was there, what was wrong
+* **Zoom on focus — the real cause.** globals.css already had a 16px rule for
+  coarse pointers, but as a bare element selector (`input { font-size }`) after
+  Tailwind's utilities: any `text-sm`/`text-xs` class (specificity 0,1,0) beat
+  it, and every `Input`/`Textarea`/`SelectTrigger` carried `text-sm`. iOS zoomed
+  into every field. The viewport meta never disabled zoom (kept that way).
+* **Dialogs** were centred boxes on phones, and 20 call sites each set their own
+  `max-h-[92vh] overflow-y-auto` — `vh` ignores the collapsing Safari bars and
+  the keyboard, and nested overflow produced double scrollbars.
+* **Navigation** on phones was a hamburger drawer only; capture was a small
+  topbar button at the top of the screen, far from the thumb.
+* `min-h-screen`/`h-screen` (100vh) in the shell, sidebar and auth pages.
+* `.touch-target { position: relative }` (unlayered, after utilities) silently
+  overrode `absolute` on the sheet's close button.
+* No offline page: the worker cached only hashed static files (by design), so
+  offline navigations got the browser's error page. No favicon.ico (a 404 on
+  every page load), no launch images, no manifest shortcuts.
+* Stat grids were one card per row on phones — four tall cards filled the first
+  screen.
+
+### What changed (extended, not replaced)
+* **One dialog primitive, two postures** (`src/components/ui/dialog.tsx`). Below
+  640px every `DialogContent` is a bottom sheet: anchored to the bottom, full
+  width, never taller than the screen under the status bar, lifted above the
+  keyboard, rounded top, drag handle, swipe down (handle or top strip while
+  scrolled to top; distance 96px or a flick) to dismiss through Radix's own
+  Close so focus return and `onOpenChange` behave identically.
+  `overscroll-behavior: contain` + Radix's scroll lock: no bleed. `DialogFooter`
+  is a sticky action bar with the home-indicator inset; primary action on top,
+  2.5-unit gap from cancel/destructive. Call sites no longer set height or
+  overflow (stripped from all 36 files); their `max-w-*` now applies from `sm`.
+  The command palette is a full-height sheet whose bottom rides the keyboard.
+* **Keyboard**: `<ViewportSync>` writes `--keyboard-inset` from
+  `window.visualViewport` (dvh does not track the iOS keyboard) and scrolls a
+  focused field into view after the keyboard animates in. Sheets, the drawer
+  sheet and sticky footers use it.
+* **Fields**: `Input`, `Textarea`, `SelectTrigger`, `CommandInput` are 16px /
+  44px below `md` (14px / 36px on desktop). The CSS guard is now `!important`
+  for any raw field. `Input` derives keyboard hints from its type when the call
+  site has not: `number` → decimal keypad + done; `email`/`url`/`password` → no
+  autocapitalise/autocorrect/spellcheck; `search` → Search key.
+* **Tab bar** (`bottom-tabs.tsx`, below `md`): Today, Nutrition, raised Capture,
+  Planner, Tasks, More (opens the existing drawer — state moved to the UI store;
+  focus returns to whichever control opened it). The page reserves
+  `--bottom-chrome` (tab bar + home indicator) so no content or Undo toast sits
+  under it; sonner's mobile offset uses it. The hamburger is tablet-only; the
+  topbar Capture is md+ (the tab bar owns it on phones).
+* **Touch**: every `Button`, `Checkbox`, `Switch`, `SelectTrigger` carries the
+  44×44 hit area (`touch-target`), whose positioning rule no longer clobbers
+  absolute/fixed/sticky controls.
+* **Viewport**: `dvh` everywhere `vh` was (shell, sidebar, auth, error pages).
+  Long words/URLs wrap (`overflow-wrap: anywhere` on text elements). Stat grids
+  are two-up on phones.
+* **Dynamic Type**: on iOS touch devices the root font is
+  `-apple-system-body`, so the rem scale follows the user's text-size setting.
+* **PWA**: manifest shortcuts (Scan food → `/nutrition?add=scan`, Quick capture
+  → `/today?capture=1`, Log water → `/water`, Grocery list →
+  `/nutrition/grocery`) with generated icons; 20 iOS launch images (10 screens ×
+  light/dark) and favicon.ico from `scripts/generate-pwa-assets.mjs`;
+  `<UrlIntents>` handles `?capture=1`. Status bar style kept `default`
+  (documented in layout.tsx: `black-translucent` puts white status text over
+  the light header). Offline fallback: `public/offline.html` (+ .js/.css) is
+  static and public, precached by the worker and served ONLY when a navigation
+  fails — HTML is still never cached. It shows grocery lists this device saved
+  (Phase 3) and queues check-offs. Worker v2.
+* **Install hint**: once-only "Share → Add to Home Screen" card for iOS Safari
+  (not in-app browsers, not when already standalone).
+
+### Verification
+* Unit +7 (`tests/mobile-shell.test.ts`): keyboard defaults per input type,
+  install-hint targeting (iPhone, iPadOS-as-Mac, other browsers, standalone,
+  dismissed).
+* E2E +16: `mobile-overflow.spec.ts` (every route incl. the ones later phases
+  add, at 375×667, 390×844, 430×932, 667×375, 932×430 with touch emulation;
+  asserts `scrollWidth <= clientWidth` and names offending elements on
+  failure), `mobile-shell.spec.ts` (tab bar + More drawer + focus return,
+  capture as a bottom-anchored full-width sheet that swipe-dismisses, no field
+  under 16px, offline page), `pwa.spec.ts` (shortcuts + icons, launch images,
+  favicon, offline precache, zoom never disabled).
+* Fixed a pre-existing race in `planner-recurrence.spec.ts` (asserted a row count
+  that was already true before the delete landed; now waits for the action's
+  own toast) — flaked 1 in 3 locally.
+* `playwright.config.ts` accepts `PLAYWRIGHT_CHROMIUM_EXECUTABLE` for sandboxes
+  whose preinstalled browser does not match the pinned Playwright build.
+* Screenshots looked at: Today / Nutrition / Tasks / Insights / Settings at
+  375×667, 390×844, 430×932 and 844×390, light and dark; capture sheet.

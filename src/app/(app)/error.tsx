@@ -18,7 +18,7 @@ export default function AppError({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-[50vh] items-center justify-center">
+    <div className="flex min-h-[50dvh] items-center justify-center">
       <div className="max-w-md space-y-4 text-center">
         <AlertTriangle className="mx-auto h-10 w-10 text-amber-500" aria-hidden />
         <h2 className="text-lg font-semibold">Something went wrong on this page</h2>

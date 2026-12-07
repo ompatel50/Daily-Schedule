@@ -307,7 +307,7 @@ function TargetsDialog({ view }: { view: NutritionTargetsView }) {
         Edit targets
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[92vh] max-w-lg overflow-y-auto">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Nutrition targets</DialogTitle>
             <DialogDescription>

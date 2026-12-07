@@ -449,7 +449,7 @@ export function FoodReviewForm({
         </div>
       </div>
 
-      <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap items-center justify-between gap-2 border-t bg-background px-4 pb-4 pt-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
+      <div className="sticky bottom-[calc(-1rem-env(safe-area-inset-bottom,0px))] z-10 -mx-4 -mb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex flex-wrap items-center justify-between gap-2 border-t bg-background px-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pt-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 sm:pb-6">
         <div className="flex gap-2">
           <Button type="button" variant="ghost" onClick={onBack} disabled={pending}>
             Back

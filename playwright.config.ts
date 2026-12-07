@@ -62,6 +62,12 @@ export default defineConfig({
     // See E2E_CLIENT_ADDRESS above. Applies to page navigations and to the
     // server-action POSTs the forms make, which is where the fences live.
     extraHTTPHeaders: { "x-forwarded-for": process.env.E2E_CLIENT_ADDRESS as string },
+    // Sandboxes with a preinstalled browser that does not match the pinned
+    // @playwright/test build point at it explicitly. Unset everywhere else
+    // (CI installs the matching browser), so this changes nothing there.
+    ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+      ? { launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } }
+      : {}),
   },
   projects: [
     // Signs in each test account once and stores the session cookie; every

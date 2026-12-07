@@ -42,7 +42,7 @@ export function Topbar({
       {/* Phone navigation: the slide-over drawer, hidden where the sidebar shows. */}
       <MobileNav account={account} />
 
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1 md:flex-none">
         <h1 className="truncate text-base font-semibold leading-tight">{current.label}</h1>
         {/* The user's day, resolved on the server. Reading the host clock here
             had the chrome insisting it was Wednesday above a page correctly
@@ -73,8 +73,9 @@ export function Topbar({
           <Command />
         </Button>
 
-        {/* The persistent capture affordance — always visible, phones included. */}
-        <Button size="sm" className="touch-target gap-1.5" aria-label="Capture" onClick={() => openQuickAdd()}>
+        {/* The persistent capture affordance. On phones it lives in the
+            middle of the bottom tab bar, where the thumb already is. */}
+        <Button size="sm" className="touch-target hidden gap-1.5 md:inline-flex" aria-label="Capture" onClick={() => openQuickAdd()}>
           <Plus />
           <span className="hidden sm:inline">Add</span>
         </Button>

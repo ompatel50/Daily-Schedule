@@ -12,6 +12,8 @@ interface UIState {
   commandOpen: boolean;
   quickAddOpen: boolean;
   shortcutsOpen: boolean;
+  /** The phone navigation drawer — opened from the topbar (tablet) or the tab bar's More. */
+  navOpen: boolean;
   /** Day pre-selected when a dialog opens from a specific date context. */
   contextDate: DayKey;
   /**
@@ -27,6 +29,7 @@ interface UIState {
   setQuickAddOpen: (open: boolean) => void;
   openQuickAdd: (date?: DayKey) => void;
   setShortcutsOpen: (open: boolean) => void;
+  setNavOpen: (open: boolean) => void;
   setContextDate: (date: DayKey) => void;
   syncTodayKey: (todayKey: DayKey) => void;
 }
@@ -35,6 +38,7 @@ export const useUIStore = create<UIState>((set) => ({
   commandOpen: false,
   quickAddOpen: false,
   shortcutsOpen: false,
+  navOpen: false,
   contextDate: today(),
   todayKey: today(),
 
@@ -44,6 +48,7 @@ export const useUIStore = create<UIState>((set) => ({
   openQuickAdd: (date) =>
     set((state) => ({ quickAddOpen: true, contextDate: date ?? state.todayKey })),
   setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
+  setNavOpen: (navOpen) => set({ navOpen }),
   setContextDate: (contextDate) => set({ contextDate }),
   syncTodayKey: (todayKey) =>
     set((state) => ({

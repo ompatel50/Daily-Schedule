@@ -291,6 +291,10 @@ test.describe("recurring series scopes (desktop)", () => {
       .getByRole("dialog", { name: "Delete recurring item" })
       .getByRole("button", { name: /Delete all previous occurrences only/ })
       .click();
+    // The chooser closes at once and the delete runs after it; the row count
+    // below is already 1 before the delete lands, so wait for the action's
+    // own confirmation before navigating away (a navigation can race it).
+    await expect(page.getByText("Earlier occurrences moved to Trash")).toBeVisible();
     await expect(rows(page, title)).toHaveCount(1);
     for (const day of [days[0], days[1]]) {
       await page.goto(`/planner?date=${day}`);

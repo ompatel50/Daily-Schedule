@@ -237,7 +237,7 @@ export function ImportWizard({
       )}
 
       <Dialog open={open} onOpenChange={(next) => (!next ? void cancel() : setOpen(true))}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl">
           {outcome ? (
             <>
               <DialogHeader>

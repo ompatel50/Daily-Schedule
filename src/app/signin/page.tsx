@@ -40,7 +40,7 @@ export default async function SignInPage({
   const error = params.error ? (ERROR_MESSAGES[params.error] ?? DEFAULT_ERROR) : null;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 px-4">
+    <main className="flex min-h-dvh items-center justify-center bg-muted/30 px-4 pb-safe pt-safe">
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <CardTitle className="text-2xl">Personal OS</CardTitle>

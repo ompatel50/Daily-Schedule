@@ -98,7 +98,7 @@ export function KeyboardShortcuts() {
 
   return (
     <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-      <DialogContent className="max-w-xl">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>Built for fast daily use — no mouse required.</DialogDescription>

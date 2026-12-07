@@ -339,7 +339,7 @@ export function ImportHistory({ batches }: { batches: BatchSummary[] }) {
       </div>
 
       <Dialog open={removal !== null} onOpenChange={(open) => !open && setRemoval(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           {removal && (
             <>
               <DialogHeader>
