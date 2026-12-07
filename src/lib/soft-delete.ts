@@ -52,6 +52,7 @@ export const SOFT_DELETE_MODEL_NAMES = [
   "Goal",
   "InboxItem",
   "LifeDocument",
+  "FoodItem",
 ] as const;
 
 export type SoftDeleteModel = (typeof SOFT_DELETE_MODEL_NAMES)[number];
@@ -206,6 +207,21 @@ export const softDeleteGuard = Prisma.defineExtension({
  */
 export function trashStamp(): Date {
   return new Date();
+}
+
+/**
+ * Extra conditions a purge of `model` must satisfy, AND-merged into every
+ * purge's `where` (retention sweep, per-item purge, empty-trash, backup
+ * restore's trash wipe).
+ *
+ * Only FoodItem needs one: `MealEntry.foodItem` is `onDelete: Restrict`,
+ * because a logged entry must never lose its food. A trashed food that is
+ * still referenced (deleteFoodItem refuses in-use foods, but a meal template
+ * applied later could add a reference) simply stays in the Trash instead of
+ * aborting the whole purge with an FK error.
+ */
+export function purgeGuardFor(model: SoftDeleteModel): Record<string, unknown> {
+  return model === "FoodItem" ? { entries: { none: {} } } : {};
 }
 
 /** The cutoff before which trashed rows are purged for good. */

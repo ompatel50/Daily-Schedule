@@ -39,6 +39,7 @@ export type CoreNutrients = Record<CoreNutrient, number>;
 export const EXTRA_NUTRIENTS = [
   "saturatedFat",
   "transFat",
+  "addedSugar",
   "monounsaturatedFat",
   "polyunsaturatedFat",
   "cholesterol",
@@ -72,6 +73,7 @@ export const NUTRIENT_UNITS: Record<CoreNutrient | ExtraNutrient, string> = {
   sodium: "mg",
   saturatedFat: "g",
   transFat: "g",
+  addedSugar: "g",
   monounsaturatedFat: "g",
   polyunsaturatedFat: "g",
   cholesterol: "mg",
@@ -95,6 +97,7 @@ export const NUTRIENT_UNITS: Record<CoreNutrient | ExtraNutrient, string> = {
 export const NUTRIENT_LABELS: Partial<Record<CoreNutrient | ExtraNutrient, string>> = {
   saturatedFat: "Saturated fat",
   transFat: "Trans fat",
+  addedSugar: "Added sugars",
   monounsaturatedFat: "Monounsaturated fat",
   polyunsaturatedFat: "Polyunsaturated fat",
   cholesterol: "Cholesterol",
@@ -277,6 +280,7 @@ const USDA_NUTRIENT_IDS: Record<CoreNutrient | ExtraNutrient, number[]> = {
   sodium: [1093],
   saturatedFat: [1258],
   transFat: [1257],
+  addedSugar: [1235],
   monounsaturatedFat: [1292],
   polyunsaturatedFat: [1293],
   cholesterol: [1253],
@@ -468,6 +472,7 @@ const OFF_CORE_KEYS: Record<CoreNutrient, string[]> = {
 const OFF_EXTRA_KEYS: Partial<Record<ExtraNutrient, { keys: string[]; scale?: number }>> = {
   saturatedFat: { keys: ["saturated-fat_100g"] },
   transFat: { keys: ["trans-fat_100g"] },
+  addedSugar: { keys: ["added-sugars_100g"] },
   monounsaturatedFat: { keys: ["monounsaturated-fat_100g"] },
   polyunsaturatedFat: { keys: ["polyunsaturated-fat_100g"] },
   // OFF reports these in grams; the app stores milligrams.

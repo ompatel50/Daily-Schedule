@@ -76,6 +76,14 @@ export interface BarcodeLookupResponse {
   food: FoodResultView | null;
   /** Set when the lookup could not run — distinct from "no such product". */
   notice: ProviderNotice | null;
+  /**
+   * When the hit is one of the user's own foods that was created from a label
+   * photo: the most recent scan, so the review screen can show the photo the
+   * numbers were read from.
+   */
+  labelScanId?: string | null;
+  /** How the user's own food was originally captured (kept on re-edit). */
+  captureSource?: string | null;
 }
 
 export async function lookupBarcodeAction(code: string): Promise<BarcodeLookupResponse> {
@@ -95,7 +103,19 @@ export async function lookupBarcodeAction(code: string): Promise<BarcodeLookupRe
   }
 
   const outcome = await lookupFoodByBarcode(user.id, trimmed);
+  const ownId = outcome.food?.isCustom && outcome.food.id ? outcome.food.id : null;
+  const own = ownId
+    ? await prisma.foodItem.findFirst({
+        where: { id: ownId, userId: user.id },
+        select: {
+          captureSource: true,
+          labelScans: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
+        },
+      })
+    : null;
   return {
+    labelScanId: own?.labelScans[0]?.id ?? null,
+    captureSource: own?.captureSource ?? null,
     food: outcome.food ? toResultView(outcome.food) : null,
     notice: outcome.failure
       ? {

@@ -25,7 +25,8 @@ import {
   WORKOUT_TYPES,
 } from "./enums";
 import { ASSISTANT_LIMITS, ASSISTANT_MODES } from "./logic/assistant";
-import { FOOD_PROVIDERS } from "./logic/food";
+import { EXTRA_NUTRIENTS, FOOD_PROVIDERS } from "./logic/food";
+import { CAPTURE_SOURCES } from "./logic/label-scan";
 import { parseRule } from "./logic/recurrence";
 import { GOAL_COMPARISONS, GOAL_DAY_TYPES, GOAL_SOURCES } from "./logic/goals";
 import { TEMPLATE_APPLY_MODES } from "./logic/planner";
@@ -230,6 +231,54 @@ export const foodItemSchema = z.object({
     .nullable()
     .optional(),
 });
+
+/**
+ * Quick Add Food's review-screen Save. Same fields as a custom food, except:
+ * core nutrients may be null ("not on the label" is not zero — it lowers the
+ * food's completeness instead), extras are limited to the nutrients the app
+ * tracks, and it carries its provenance (capture source, the label scan it
+ * came from) plus an optional "log it to a meal now" in the same step.
+ */
+const nullableNutrient = (max: number) => nutrientAmount(max).nullable();
+
+export const scannedFoodSchema = z.object({
+  /** Set when re-editing one of the user's own custom foods (a re-scan). */
+  id: z.string().min(1).max(40).optional(),
+  name: z.string().trim().min(1, "Name is required").max(160),
+  brand: z.string().trim().max(120).nullable().optional(),
+  barcode: z
+    .string()
+    .regex(/^\d{8,14}$/, "A barcode is 8–14 digits")
+    .nullable()
+    .optional(),
+  basis: z.enum(NUTRIENT_BASES),
+  servingSize: z.number().positive("Serving size must be greater than 0").max(100000),
+  servingUnit: z.string().trim().min(1).max(20),
+  servingLabel: z.string().trim().max(80).nullable().optional(),
+  servingsPerContainer: z.number().positive().max(1000).nullable().optional(),
+  calories: nutrientAmount(10000),
+  protein: nullableNutrient(1000),
+  carbs: nullableNutrient(1000),
+  fat: nullableNutrient(1000),
+  fiber: nullableNutrient(1000),
+  sugar: nullableNutrient(1000),
+  sodium: nullableNutrient(500000),
+  extraNutrients: z.record(z.enum(EXTRA_NUTRIENTS), nutrientAmount(1_000_000)).optional(),
+  category: z.enum(FOOD_CATEGORIES).default("other"),
+  captureSource: z.enum(CAPTURE_SOURCES),
+  labelScanId: z.string().min(1).max(40).nullable().optional(),
+  log: z
+    .object({
+      date: dayKey,
+      mealType: z.enum(MEAL_TYPES),
+      quantity: z.number().positive("Quantity must be greater than 0").max(10000),
+      unit: z.enum(SERVING_UNITS),
+      idempotencyKey: z.string().min(8).max(80),
+    })
+    .nullable()
+    .optional(),
+});
+export type ScannedFoodInput = z.input<typeof scannedFoodSchema>;
 
 /**
  * `idempotencyKey` is generated per save attempt by the client. A double-click,

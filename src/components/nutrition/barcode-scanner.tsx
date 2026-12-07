@@ -1,8 +1,7 @@
 "use client";
 
 import * as React from "react";
-import type { IScannerControls } from "@zxing/browser";
-import { Barcode, Camera, CameraOff, Loader2, Plus, Search } from "lucide-react";
+import { Barcode, Camera, CameraOff, Loader2, Plus, ScanText, Search } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +15,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { CustomFoodDialog } from "@/components/nutrition/custom-food-dialog";
+import { QuickAddFoodDialog } from "@/components/nutrition/quick-add-food";
+import {
+  BARCODE_PATTERN,
+  cameraIdleMessage,
+  useBarcodeCamera,
+} from "@/components/nutrition/use-barcode-camera";
+import type { MealType } from "@/lib/enums";
 import { lookupBarcodeAction, type FoodResultView } from "@/server/actions/food-search";
 
 /**
@@ -27,38 +33,23 @@ import { lookupBarcodeAction, type FoodResultView } from "@/server/actions/food-
  *
  * The camera starts only from a direct click on "Start camera", never on
  * mount or on the dialog opening, and every track is stopped the moment the
- * dialog closes. Browsers without a camera get the same lookup through
- * manual entry, and an unknown code offers "add it as a custom food" with
- * the digits pre-filled so the next scan resolves locally.
+ * dialog closes (camera lifecycle: use-barcode-camera.ts, shared with Quick
+ * Add Food). Browsers without a camera get the same lookup through manual
+ * entry, and an unknown code offers "photograph the label" or "add it as a
+ * custom food" with the digits pre-filled so the next scan resolves locally.
  */
 
-/** The minimal slice of the (not yet in TypeScript's DOM lib) native API. */
-interface DetectedBarcode {
-  rawValue: string;
-}
-interface BarcodeDetectorLike {
-  detect(source: HTMLVideoElement): Promise<DetectedBarcode[]>;
-}
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
-/** Retail food codes only — EAN/UPC. A QR code is not a product. */
-const BARCODE_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"];
-const BARCODE_PATTERN = /^\d{8,14}$/;
-const DETECT_INTERVAL_MS = 250;
 
-function barcodeDetectorCtor(): BarcodeDetectorCtor | null {
-  if (typeof window === "undefined") return null;
-  const ctor = (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector;
-  return typeof ctor === "function" ? (ctor as BarcodeDetectorCtor) : null;
-}
-
-function cameraAvailable(): boolean {
-  return typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
-}
-
-type CameraPhase = "idle" | "starting" | "scanning" | "denied" | "failed";
-
-export function BarcodeScannerButton({ onFound }: { onFound: (food: FoodResultView) => void }) {
+export function BarcodeScannerButton({
+  onFound,
+  date,
+  defaultMealType,
+}: {
+  onFound: (food: FoodResultView) => void;
+  date: string;
+  defaultMealType: MealType;
+}) {
   const [open, setOpen] = React.useState(false);
 
   return (
@@ -70,6 +61,8 @@ export function BarcodeScannerButton({ onFound }: { onFound: (food: FoodResultVi
           camera never outlives the dialog. */}
       {open && (
         <BarcodeScannerDialog
+          date={date}
+          defaultMealType={defaultMealType}
           onClose={() => setOpen(false)}
           onFound={(food) => {
             setOpen(false);
@@ -84,46 +77,21 @@ export function BarcodeScannerButton({ onFound }: { onFound: (food: FoodResultVi
 function BarcodeScannerDialog({
   onClose,
   onFound,
+  date,
+  defaultMealType,
 }: {
   onClose: () => void;
   onFound: (food: FoodResultView) => void;
+  date: string;
+  defaultMealType: MealType;
 }) {
-  // Live scanning needs a camera; the DECODER is never the blocker — engines
-  // without the native BarcodeDetector get the bundled ZXing fallback.
-  const cameraSupported = React.useMemo(() => cameraAvailable(), []);
-  const scanSupported = cameraSupported;
-
-  const videoRef = React.useRef<HTMLVideoElement | null>(null);
-  const streamRef = React.useRef<MediaStream | null>(null);
-  const detectorRef = React.useRef<BarcodeDetectorLike | null>(null);
-  const zxingControlsRef = React.useRef<IScannerControls | null>(null);
-  const timerRef = React.useRef<number | null>(null);
-  const detectBusyRef = React.useRef(false);
-
-  const [phase, setPhase] = React.useState<CameraPhase>("idle");
   const [manual, setManual] = React.useState("");
   const [message, setMessage] = React.useState<string | null>(null);
   /** A code every reachable source answered "no such product" for. */
   const [unknownCode, setUnknownCode] = React.useState<string | null>(null);
   const [addOpen, setAddOpen] = React.useState(false);
+  const [labelOpen, setLabelOpen] = React.useState(false);
   const [looking, startLookup] = React.useTransition();
-
-  const stopCamera = React.useCallback(() => {
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    zxingControlsRef.current?.stop();
-    zxingControlsRef.current = null;
-    // Stopping every track is what turns the camera light off.
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    detectorRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  }, []);
-
-  // The dialog unmounting must never leave the camera running.
-  React.useEffect(() => stopCamera, [stopCamera]);
 
   const lookup = React.useCallback(
     (code: string) => {
@@ -139,7 +107,8 @@ function BarcodeScannerDialog({
           setMessage(`${response.notice.label}: ${response.notice.message}`);
           return;
         }
-        // A definitive miss — offer manual creation, pre-filled with the code.
+        // A definitive miss — offer the label photo, or manual creation, both
+        // pre-filled with the code so the next scan resolves locally.
         setUnknownCode(code);
         setMessage(`No product with barcode ${code} was found.`);
       });
@@ -147,105 +116,23 @@ function BarcodeScannerDialog({
     [onFound],
   );
 
-  /** Found a plausible retail code on a frame — stop and look it up. */
   const onScanned = React.useCallback(
     (code: string) => {
-      stopCamera();
-      setPhase("idle");
       setManual(code);
       lookup(code);
     },
-    [lookup, stopCamera],
+    [lookup],
   );
 
-  const detectFrame = React.useCallback(async () => {
-    const video = videoRef.current;
-    const detector = detectorRef.current;
-    if (!video || !detector || detectBusyRef.current || video.readyState < 2) return;
-    detectBusyRef.current = true;
-    try {
-      const found = await detector.detect(video);
-      const code = found
-        .map((barcode) => barcode.rawValue.trim())
-        .find((value) => BARCODE_PATTERN.test(value));
-      if (code) onScanned(code);
-    } catch {
-      // A frame that fails to decode is just the next frame's problem.
-    } finally {
-      detectBusyRef.current = false;
-    }
-  }, [onScanned]);
-
-  /**
-   * The bundled fallback decoder for engines without `BarcodeDetector`
-   * (Safari, Firefox). Lazy-imported so its chunk is paid only here, only
-   * when actually needed; it attaches to OUR already-running video element
-   * and never opens a stream of its own. Decoding stays fully on-device.
-   */
-  const startZxing = React.useCallback(
-    async (video: HTMLVideoElement) => {
-      const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] =
-        await Promise.all([import("@zxing/browser"), import("@zxing/library")]);
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-        BarcodeFormat.EAN_13,
-        BarcodeFormat.EAN_8,
-        BarcodeFormat.UPC_A,
-        BarcodeFormat.UPC_E,
-      ]);
-      const reader = new BrowserMultiFormatReader(hints);
-      zxingControlsRef.current = await reader.decodeFromVideoElement(video, (result) => {
-        const text = result?.getText().trim();
-        if (text && BARCODE_PATTERN.test(text)) onScanned(text);
-      });
-    },
-    [onScanned],
-  );
-
-  /** Runs only from the button's own click — never on mount or open. */
-  const startCamera = React.useCallback(async () => {
-    if (!cameraAvailable()) return;
-    const ctor = barcodeDetectorCtor();
-
+  // Live scanning needs a camera; the DECODER is never the blocker — engines
+  // without the native BarcodeDetector get the bundled ZXing fallback.
+  const { videoRef, phase, cameraSupported: scanSupported, start, stop, cameraOn } = useBarcodeCamera(onScanned);
+  const stopCamera = stop;
+  const startCamera = React.useCallback(() => {
     setMessage(null);
     setUnknownCode(null);
-    setPhase("starting");
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
-        audio: false,
-      });
-      streamRef.current = stream;
-      const video = videoRef.current;
-      if (!video) {
-        stopCamera();
-        setPhase("idle");
-        return;
-      }
-      video.srcObject = stream;
-      await video.play();
-      if (ctor) {
-        try {
-          detectorRef.current = new ctor({ formats: BARCODE_FORMATS });
-        } catch {
-          // An engine that rejects the format list still detects with defaults.
-          detectorRef.current = new ctor();
-        }
-        timerRef.current = window.setInterval(() => void detectFrame(), DETECT_INTERVAL_MS);
-      } else {
-        await startZxing(video);
-      }
-      setPhase("scanning");
-    } catch (error) {
-      stopCamera();
-      const denied =
-        error instanceof DOMException &&
-        (error.name === "NotAllowedError" || error.name === "SecurityError");
-      setPhase(denied ? "denied" : "failed");
-    }
-  }, [detectFrame, startZxing, stopCamera]);
-
-  const cameraOn = phase === "scanning" || phase === "starting";
+    return start();
+  }, [start]);
   const manualValid = BARCODE_PATTERN.test(manual);
 
   return (
@@ -263,7 +150,7 @@ function BarcodeScannerDialog({
           <DialogTitle>Scan a barcode</DialogTitle>
           <DialogDescription>
             Scanning happens entirely on this device — no image or camera frame ever leaves it.
-            Only the barcode digits are sent to Open Food Facts.
+            Only the barcode digits are sent to Open Food Facts (and USDA, if set up).
           </DialogDescription>
         </DialogHeader>
 
@@ -282,13 +169,7 @@ function BarcodeScannerDialog({
                 {!cameraOn && (
                   <div className="flex aspect-video w-full flex-col items-center justify-center gap-2 px-6 text-center">
                     <Camera className="h-6 w-6 text-muted-foreground" aria-hidden />
-                    <p className="text-sm text-muted-foreground">
-                      {phase === "denied"
-                        ? "Camera access was declined. Allow it in your browser's site settings, or type the barcode below."
-                        : phase === "failed"
-                          ? "The camera could not be started. Type the barcode below instead."
-                          : "The camera stays off until you start it, and stops when this dialog closes."}
-                    </p>
+                    <p className="text-sm text-muted-foreground">{cameraIdleMessage(phase)}</p>
                   </div>
                 )}
               </div>
@@ -298,10 +179,7 @@ function BarcodeScannerDialog({
                   variant="outline"
                   className="w-full"
                   disabled={phase === "starting"}
-                  onClick={() => {
-                    stopCamera();
-                    setPhase("idle");
-                  }}
+                  onClick={stopCamera}
                 >
                   {phase === "starting" ? <Loader2 className="animate-spin" /> : <CameraOff />}
                   {phase === "starting" ? "Starting camera…" : "Stop camera"}
@@ -348,14 +226,14 @@ function BarcodeScannerDialog({
             <div className="space-y-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground">
               <p>{message}</p>
               {unknownCode && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setAddOpen(true)}
-                >
-                  <Plus /> Add it as a custom food
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" onClick={() => setLabelOpen(true)}>
+                    <ScanText /> Photograph the label
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setAddOpen(true)}>
+                    <Plus /> Add it as a custom food
+                  </Button>
+                </div>
               )}
             </div>
           )}
@@ -373,6 +251,19 @@ function BarcodeScannerDialog({
           onSaved={() => {
             setAddOpen(false);
             lookup(unknownCode);
+          }}
+        />
+      )}
+      {unknownCode && labelOpen && (
+        <QuickAddFoodDialog
+          date={date}
+          defaultMealType={defaultMealType}
+          initialStep="label"
+          initialBarcode={unknownCode}
+          onClose={() => setLabelOpen(false)}
+          onSaved={() => {
+            setLabelOpen(false);
+            onClose();
           }}
         />
       )}

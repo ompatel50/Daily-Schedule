@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser, prisma } from "@/lib/db";
 import { MEAL_TYPE_META, type MealType } from "@/lib/enums";
-import { parseExtraNutrients, type FoodProviderId } from "@/lib/logic/food";
+import { CORE_NUTRIENTS, parseExtraNutrients, type FoodProviderId } from "@/lib/logic/food";
+import { CAPTURE_SOURCE_LABELS } from "@/lib/logic/label-scan";
 import { nutrientSnapshotFor } from "@/lib/logic/nutrition";
 import { planTemplateApplication, templateSourceKey, type TemplateApplyMode } from "@/lib/logic/planner";
 import { parseServingSpec } from "@/lib/logic/servings";
@@ -14,6 +15,7 @@ import {
   fromZod,
   mealEntrySchema,
   moveMealEntrySchema,
+  scannedFoodSchema,
   succeed,
   updateMealEntrySchema,
   type ActionResult,
@@ -21,6 +23,7 @@ import {
 import { materializeFood } from "@/server/food";
 import { dispatchAutomationEvent, mealContext } from "@/server/automation";
 import { recomputeDay } from "@/server/summaries";
+import { trashStamp } from "@/lib/soft-delete";
 
 /** A Prisma food row in the shape the nutrition maths expects. */
 function toFoodLike(food: {
@@ -403,19 +406,135 @@ export async function saveFoodItem(input: unknown): Promise<ActionResult<{ id: s
   return succeed({ id: food.id });
 }
 
+/**
+ * Move one of the user's own foods to the Trash (soft delete, restorable for
+ * 30 days — src/lib/soft-delete.ts). Shared bundled/cached rows are never
+ * the user's to delete, and the userId filter makes them simply not found.
+ */
 export async function deleteFoodItem(id: string): Promise<ActionResult<null>> {
   const user = await getCurrentUser();
   // Count only the user's own entries: another account's usage of a shared
   // food is neither their business nor a veto on deleting their custom copy.
+  // A logged entry keeps its food forever (MealEntry → FoodItem is Restrict),
+  // so an in-use food cannot be trashed — remove the entries first.
   const inUse = await prisma.mealEntry.count({
     where: { foodItemId: id, meal: { userId: user.id } },
   });
   if (inUse > 0) {
     return fail(`This food is used in ${inUse} logged ${inUse === 1 ? "entry" : "entries"}`);
   }
-  await prisma.foodItem.deleteMany({ where: { id, userId: user.id } });
+  await prisma.foodItem.updateMany({ where: { id, userId: user.id }, data: { deletedAt: trashStamp() } });
   revalidateAll();
   return succeed(null);
+}
+
+/**
+ * Quick Add Food's Save — the ONLY write in the scan flow. Creates the food
+ * (or updates the user's own copy on a re-scan), links the label scan it came
+ * from, and optionally logs it to a meal in the same step.
+ *
+ * The food is always the USER'S row (provider "custom", isCustom): whatever
+ * Open Food Facts or USDA said was a starting point the user reviewed and may
+ * have corrected. `captureSource` + `barcode` + the linked scan are the trace
+ * back to where the numbers came from.
+ */
+export async function saveScannedFood(
+  input: unknown,
+): Promise<ActionResult<{ id: string; logged: boolean; logError: string | null }>> {
+  const parsed = scannedFoodSchema.safeParse(input);
+  if (!parsed.success) return fromZod(parsed.error);
+
+  const user = await getCurrentUser();
+  const { id, labelScanId, log, extraNutrients, captureSource, servingsPerContainer, ...rest } = parsed.data;
+
+  if (id) {
+    const own = await prisma.foodItem.findFirst({
+      where: { id, userId: user.id, isCustom: true },
+      select: { id: true },
+    });
+    if (!own) return fail("Food not found");
+  }
+  if (labelScanId) {
+    const scan = await prisma.foodLabelScan.findFirst({
+      where: { id: labelScanId, userId: user.id },
+      select: { foodItemId: true },
+    });
+    // A scan already attached to a different food is not re-pointed.
+    if (!scan || (scan.foodItemId !== null && scan.foodItemId !== id)) return fail("Label scan not found");
+  }
+
+  // "Not on the label" is stored as 0 in the column (it is NOT NULL) and as
+  // a lower completeness on the row, which is what makes the UI say
+  // "partial data" instead of presenting 0 g as a fact.
+  const supplied = CORE_NUTRIENTS.filter((key) => rest[key] !== null && rest[key] !== undefined);
+  const completeness = Math.round((supplied.length / CORE_NUTRIENTS.length) * 100) / 100;
+
+  const brand = rest.brand?.trim() || null;
+  const barcode = rest.barcode ?? null;
+  const description = servingsPerContainer
+    ? `${servingsPerContainer} servings per container`
+    : null;
+  const data = {
+    name: rest.name,
+    brand,
+    description,
+    basis: rest.basis,
+    servingSize: rest.servingSize,
+    servingUnit: rest.servingUnit,
+    servingLabel: rest.servingLabel?.trim() || null,
+    calories: rest.calories,
+    protein: rest.protein ?? 0,
+    carbs: rest.carbs ?? 0,
+    fat: rest.fat ?? 0,
+    fiber: rest.fiber ?? 0,
+    sugar: rest.sugar ?? 0,
+    sodium: rest.sodium ?? 0,
+    category: rest.category,
+    barcode,
+    userId: user.id,
+    isCustom: true,
+    provider: "custom",
+    externalId: null,
+    kind: brand || barcode ? "branded" : "generic",
+    source: CAPTURE_SOURCE_LABELS[captureSource],
+    captureSource,
+    cached: false,
+    completeness,
+    extraNutrients: extraNutrients && Object.keys(extraNutrients).length > 0 ? JSON.stringify(extraNutrients) : null,
+    // The barcode is searchable too, so typing the digits finds the food.
+    searchKey: `${rest.name} ${brand ?? ""} ${barcode ?? ""}`.toLowerCase().replace(/\s+/g, " ").trim(),
+  };
+
+  const food = id
+    ? await prisma.foodItem.update({ where: { id, userId: user.id, isCustom: true }, data })
+    : await prisma.foodItem.create({ data });
+
+  if (labelScanId) {
+    await prisma.foodLabelScan.updateMany({
+      where: { id: labelScanId, userId: user.id },
+      data: { foodItemId: food.id },
+    });
+  }
+
+  let logged = false;
+  let logError: string | null = null;
+  if (log) {
+    // The same path as any other log — snapshot columns, idempotency,
+    // recents, day recompute, and the rules engine's meal.created event.
+    const result = await logFood({
+      date: log.date,
+      mealType: log.mealType,
+      foodItemId: food.id,
+      quantity: log.quantity,
+      unit: log.unit,
+      idempotencyKey: log.idempotencyKey,
+    });
+    if (result.ok) logged = true;
+    else logError = result.error;
+  }
+
+  revalidateAll();
+  return succeed({ id: food.id, logged, logError });
 }
 
 export async function toggleFavoriteFood(foodItemId: string): Promise<ActionResult<{ favorite: boolean }>> {
