@@ -11,6 +11,9 @@ import { PageHeader } from "@/components/shared/page-header";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { MealHelpersCard, RemainingMacrosCard } from "@/components/nutrition/meal-helpers-card";
+import { QuickTapCard } from "@/components/nutrition/quick-tap-card";
+import { getMealHelpers, getQuickTapDay } from "@/server/nutrition/meal-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MEAL_TYPE_META, WORKOUT_TYPE_META, type MealType, type WorkoutType } from "@/lib/enums";
@@ -34,12 +37,15 @@ export default async function TodayPage({
   const todayKey = await getToday();
   const date = params.date && isDayKey(params.date) ? params.date : todayKey;
 
-  const overview = await getDayOverview(date);
+  const [overview, helpers, quickTap] = await Promise.all([
+    getDayOverview(date),
+    getMealHelpers(date),
+    getQuickTapDay(date),
+  ]);
   const { user, schedule, nutrition, workouts, dueHabits, restingHabits, habitsDone, goals } =
     overview;
 
   const calorieGoal = goals.get("calories")?.target ?? 0;
-  const proteinGoal = goals.get("protein")?.target ?? 0;
 
   // One score from the one service — the same object the Dashboard, the
   // calendar detail and Insights read for this date.
@@ -186,9 +192,13 @@ export default async function TodayPage({
               </div>
             )}
           </SectionCard>
+
+          <MealHelpersCard view={helpers} />
         </div>
 
         <div className="space-y-6">
+          <QuickTapCard view={quickTap} compact />
+
           <DayScoreCard score={score}>
             <p className="text-center text-xs text-muted-foreground">{score.explanation}</p>
           </DayScoreCard>
@@ -246,22 +256,7 @@ export default async function TodayPage({
             }
           />
 
-          {proteinGoal > 0 && (
-            <SectionCard title="Protein" icon={Apple} accent="text-domain-nutrition">
-              <div className="flex items-center justify-between text-sm">
-                <span className="tabular font-medium">
-                  {formatNumber(nutrition.totals.protein)}g
-                </span>
-                <span className="text-muted-foreground">of {formatNumber(proteinGoal)}g</span>
-              </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
-                <div
-                  className="h-full rounded-full bg-domain-nutrition transition-all"
-                  style={{ width: `${pct(nutrition.totals.protein, proteinGoal)}%` }}
-                />
-              </div>
-            </SectionCard>
-          )}
+          <RemainingMacrosCard view={helpers} />
         </div>
       </div>
     </div>

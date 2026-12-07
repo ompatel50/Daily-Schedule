@@ -7338,3 +7338,97 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   whose preinstalled browser does not match the pinned Playwright build.
 * Screenshots looked at: Today / Nutrition / Tasks / Insights / Settings at
   375×667, 390×844, 430×932 and 844×390, light and dark; capture sheet.
+
+## Phase 2 — Same as yesterday, suggestions, what's left, water & caffeine (features 3, 4, 5)
+
+### Audit (what existed)
+* `logFood` already had the `(mealId, idempotencyKey)` unique index, snapshot
+  columns, recents upsert, `recomputeDay` and a per-entry `meal.created`.
+* `copyDayMeals` copied a whole day (snapshot-preserving) but was not
+  idempotent and fired no `meal.created` — left as is; the new per-meal copy
+  is a separate action.
+* `hydration_ml` and `caffeine_mg` were already metric types with
+  `aggregateDay` rules (sum within a source group, max across groups); manual
+  daily entries use `manual|type|date`. Hydration already feeds the targets
+  card, the daily facts and the `hydration-score` correlation.
+* Targets come from `getGoalMap(date)` (day-type aware).
+
+### What was added / extended
+* **`src/lib/logic/meal-suggestions.ts`** (pure): `rankFoodSuggestions` —
+  per past entry, weight = 0.5^(daysAgo/14) × (1 same meal, 0.25 other) ×
+  (0.5 + 0.5·exp(−(Δmin/90)²)); a food needs ≥ 2 logs in 60 days, and for a
+  meal slot at least one at that meal. The suggested portion is the
+  most-weighted (quantity, unit) pair, not the latest. Ties break by name.
+  `pickCopySource` (yesterday, else the same weekday last week) and the
+  deterministic idempotency keys `copy:<day>:<sourceEntryId>` and
+  `sug:<day>:<meal>:<foodId>`.
+* **`src/lib/logic/macro-fit.ts`** (pure): `remainingMacros` and
+  `rankMacroFits` — score = Σ need·fill − 3·Σ overshoot, each relative to the
+  day target, so the most-open macro counts most; a portion over the calorie
+  allowance (remaining + 5 % + 25 kcal) is never offered. The usual portion is
+  offered, scaled down to ½ or ¼ only when it does not fit, never up. States:
+  `no_targets`, `met` (with an "X kcal over" message), `ok`.
+* **`src/lib/logic/quick-tap.ts`** (pure): default presets (250/500 ml;
+  Espresso 63, Coffee 95, Energy drink 80 mg; late cutoff 14:00), a defensive
+  parser (bad JSON → defaults, per kind), `summarizeCaffeine` with a factual
+  late note.
+* **`logFood` refactor**: its post-insert work moved into `afterFoodsLogged`
+  (recents, ONE `recomputeDay`, one `meal.created` per new entry), shared with
+  the new **`copyMealFrom`** action, which carries snapshots forward and is
+  idempotent per (source entry, target day).
+* **`src/server/actions/quick-tap.ts`**: `logQuickTap` (a `hydration_ml` /
+  `caffeine_mg` row, source `manual`, fingerprint `tap|<key>`, rate-limited
+  60/min per user via `consumeRateLimit`, dispatches `health_metric.created`),
+  `undoQuickTap` (own `tap|` rows only — never an import or a manual daily
+  entry), `saveQuickTapPresets`.
+* **`src/server/nutrition/meal-helpers.ts`**: `getMealHelpers(date)` and
+  `getQuickTapDay(date)` read models, user-scoped.
+* **UI**: `MealHelpersCard` (one meal at a time with a meal picker, current
+  meal first; copy button + up to 4 suggestions), `RemainingMacrosCard`,
+  `QuickTapCard` (optimistic totals, one retry with the same key, Undo on the
+  toast and the card, preset editor sheet). On Nutrition and Today (Today's
+  protein bar is replaced by the fuller remaining-macros card); `/water` is the
+  manifest's "Log water" target. The topbar names off-nav routes.
+* **Backup**: `quickTapPresets` is exported and restorable (safe profile
+  field); taps travel as ordinary health metrics.
+
+### Schema
+* `20261207220000_quick_tap_presets`: `User.quickTapPresets TEXT NULL`.
+  Additive; nothing rewritten. No new table — taps are HealthMetric rows.
+
+### Decisions
+* Taps share the manual source group with a manual daily entry, so they add
+  up; an Apple Health import of the same water is its own group and the day
+  takes the larger — never double counted.
+* Copies preserve the source snapshot (same rule as `copyDayMeals`); suggestion
+  and fit taps go through `logFood` and log the food's current values.
+
+### Verification
+* Unit +25 (`tests/meal-helpers.test.ts`): weights, ranking/exclusions/window,
+  usual portion, meal match, determinism, copy source fallback, keys; macro
+  fit ordering, scale-down not up, calorie allowance, met/no-target states,
+  recipes, limit; preset parsing, fingerprints, caffeine totals and note.
+* Integration +14 (`tests/integration/meal-helpers.test.ts`): copy once under
+  repeats, snapshot preserved after the food is edited, another user's meal
+  never copied, input validation; suggestions exclude another user's data and
+  today's logged foods, idempotent suggestion tap; fits against real targets;
+  empty states; taps idempotent per key and summed with each other, the day
+  summary updated, no double count with an Apple Health import, late caffeine
+  in the user's timezone, undo limited to own tap rows, validation, presets
+  per user, backup round trip into another account.
+* E2E +4 (`tests/e2e/quick-tap.spec.ts`, 390×844 touch): `/water` tap → total
+  → Undo with 44px buttons and no sideways scroll; caffeine preset + toast
+  Undo on Today; preset editor sheet with 16px fields; Nutrition shows the
+  helpers. `/water` is in the overflow sweep.
+* Screenshots looked at: Nutrition and Today at 390×844 light and 375×667 dark
+  with seeded history and targets. Two fixes came from them: the quick-log
+  card listed every meal's suggestions (now one meal at a time), and the fit
+  helper suggested doubled portions early in the day (now never scales up).
+
+### Known limits
+* Recipes are recognised as fit candidates once Phase 3 adds them
+  (`captureSource = "recipe"`).
+* Suggestions need at least two logs of a food; a brand-new account sees the
+  empty states until then.
+* Late caffeine is judged only for rows with a time (taps, or manual entries
+  logged with a time); imported daily totals count toward the total only.

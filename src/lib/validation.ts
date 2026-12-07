@@ -300,6 +300,13 @@ export const mealEntrySchema = z.object({
   idempotencyKey: z.string().min(8).max(80).optional(),
 });
 
+/** "Same as yesterday": copy one meal slot from a past day onto a day. */
+export const copyMealSchema = z.object({
+  fromDate: dayKey,
+  toDate: dayKey,
+  mealType: z.enum(MEAL_TYPES),
+});
+
 export const updateMealEntrySchema = z.object({
   id: z.string().min(1),
   quantity: z.number().positive().max(10000),
@@ -436,6 +443,36 @@ export const workoutTemplateSchema = z.object({
       }),
     )
     .default([]),
+});
+
+/** One water / caffeine quick tap (src/lib/logic/quick-tap.ts). */
+export const quickTapSchema = z
+  .object({
+    date: dayKey,
+    kind: z.enum(["water", "caffeine"]),
+    amount: z.number().int().min(1),
+    idempotencyKey: z.string().min(8).max(80),
+  })
+  .refine((tap) => tap.amount <= (tap.kind === "water" ? 3000 : 1000), {
+    message: "That amount is too large for one tap",
+    path: ["amount"],
+  });
+
+const quickTapPresetSchema = z.object({
+  label: z.string().trim().min(1, "Give the preset a name").max(24),
+  amount: z.number().int().min(1),
+});
+
+export const quickTapPresetsSchema = z.object({
+  water: z
+    .array(quickTapPresetSchema.refine((preset) => preset.amount <= 3000, { message: "Up to 3000 ml", path: ["amount"] }))
+    .min(1, "Keep at least one water button")
+    .max(6),
+  caffeine: z
+    .array(quickTapPresetSchema.refine((preset) => preset.amount <= 1000, { message: "Up to 1000 mg", path: ["amount"] }))
+    .min(1, "Keep at least one caffeine button")
+    .max(6),
+  lateCaffeineMinute: z.number().int().min(0).max(1439),
 });
 
 export const healthMetricSchema = z.object({

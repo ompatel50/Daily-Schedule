@@ -195,6 +195,18 @@ The planner **shapes** the schedule; Today **runs** it and the dashboard
 * Edit the quantity, change the unit, move an entry to another meal or another day, duplicate it
   deliberately, or delete it — each of which recomputes the day, the goals, the score, the calendar
   and Insights through one shared path.
+* **Quick log** (Nutrition and Today) — "Same breakfast as yesterday" (or as the same weekday last
+  week) copies that meal in one tap, and each meal shows the foods you usually have at it. Plain
+  statistics over your own last 60 days: frequency × recency (two-week half-life) × closeness to
+  the time of day — no AI. Every button is idempotent: a double tap logs once.
+* **What's left today** — calories and macros remaining against your targets, with your own foods
+  (and recipes) ranked by how much of the open gap they fill without going over. Your usual portion
+  is suggested, or half of it when the usual one would overshoot. One tap logs it.
+* **Water & caffeine quick-tap** (Nutrition, Today, and `/water` — the "Log water" home-screen
+  shortcut) — +250 / +500 ml and Espresso / Coffee / Energy drink presets, all editable. Taps write
+  the existing `hydration_ml` / `caffeine_mg` health metrics (no separate water table), so the
+  hydration target, day facts and Insights see them. Undo takes back the last tap; caffeine after a
+  cutoff you choose (2 pm by default) gets a short factual note.
 
 #### Setting up online food search
 

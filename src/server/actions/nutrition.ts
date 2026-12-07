@@ -9,7 +9,9 @@ import { CAPTURE_SOURCE_LABELS } from "@/lib/logic/label-scan";
 import { nutrientSnapshotFor } from "@/lib/logic/nutrition";
 import { planTemplateApplication, templateSourceKey, type TemplateApplyMode } from "@/lib/logic/planner";
 import { parseServingSpec } from "@/lib/logic/servings";
+import { copyIdempotencyKey } from "@/lib/logic/meal-suggestions";
 import {
+  copyMealSchema,
   fail,
   foodItemSchema,
   fromZod,
@@ -168,30 +170,112 @@ export async function logFood(
     throw error;
   }
 
-  // Keep the "recent foods" list useful without a separate history table.
-  await prisma.favoriteItem.upsert({
-    where: { userId_kind_refId: { userId: user.id, kind: "food", refId: food.id } },
-    create: {
-      userId: user.id,
-      kind: "food",
-      refId: food.id,
-      label: food.name,
-      useCount: 1,
-      lastUsedAt: new Date(),
-    },
-    update: { useCount: { increment: 1 }, lastUsedAt: new Date() },
-  });
-
-  await recomputeDay(user.id, date);
-  await dispatchAutomationEvent(user.id, {
-    module: "meal",
-    event: "created",
-    recordId: mealId,
-    context: mealContext({ type: mealType, date }),
-    date,
-  });
+  await afterFoodsLogged(user.id, date, mealType, mealId, [{ id: food.id, name: food.name }]);
   revalidateAll();
   return succeed({ mealId, duplicate: false });
+}
+
+/**
+ * Everything that follows a NEW entry, shared by every path that logs food
+ * (logFood, copyMealFrom): the recents list, ONE day recompute however many
+ * entries were written, and one `meal.created` per entry so the rules engine
+ * sees a copied meal exactly as it sees foods logged one by one.
+ */
+async function afterFoodsLogged(
+  userId: string,
+  date: string,
+  mealType: MealType,
+  mealId: string,
+  foods: Array<{ id: string; name: string }>,
+) {
+  if (foods.length === 0) return;
+  for (const food of foods) {
+    // Keep the "recent foods" list useful without a separate history table.
+    await prisma.favoriteItem.upsert({
+      where: { userId_kind_refId: { userId, kind: "food", refId: food.id } },
+      create: { userId, kind: "food", refId: food.id, label: food.name, useCount: 1, lastUsedAt: new Date() },
+      update: { useCount: { increment: 1 }, lastUsedAt: new Date() },
+    });
+  }
+
+  await recomputeDay(userId, date);
+  for (let index = 0; index < foods.length; index += 1) {
+    await dispatchAutomationEvent(userId, {
+      module: "meal",
+      event: "created",
+      recordId: mealId,
+      context: mealContext({ type: mealType, date }),
+      date,
+    });
+  }
+}
+
+/**
+ * "Same as yesterday": copy one meal slot from a past day onto `toDate`.
+ *
+ * Copies carry each source entry's snapshot forward (as copyDayMeals does —
+ * the food may have been edited since, and the user is repeating what they
+ * ate, not re-deriving it). Idempotent: each copied entry's key is derived
+ * from (source entry, target day), so a double tap, a retry or tapping the
+ * button again adds nothing the second time.
+ */
+export async function copyMealFrom(
+  input: unknown,
+): Promise<ActionResult<{ added: number; skipped: number; mealId: string | null }>> {
+  const parsed = copyMealSchema.safeParse(input);
+  if (!parsed.success) return fromZod(parsed.error);
+  const { fromDate, toDate, mealType } = parsed.data;
+  if (fromDate === toDate) return fail("Pick a different day to copy from");
+
+  const user = await getCurrentUser();
+  const sources = await prisma.meal.findMany({
+    where: { userId: user.id, date: fromDate, type: mealType },
+    include: { entries: { orderBy: { sortOrder: "asc" }, include: { foodItem: { select: { id: true, name: true } } } } },
+  });
+  const entries = sources.flatMap((meal) => meal.entries);
+  if (entries.length === 0) return fail("That meal has nothing to copy");
+
+  const mealId = await ensureMeal(user.id, toDate, mealType, null);
+  const maxOrder = await prisma.mealEntry.aggregate({ where: { mealId }, _max: { sortOrder: true } });
+  const base = (maxOrder._max.sortOrder ?? 0) + 1;
+
+  const created: Array<{ id: string; name: string }> = [];
+  let skipped = 0;
+  for (const [index, entry] of entries.entries()) {
+    try {
+      await prisma.mealEntry.create({
+        data: {
+          mealId,
+          foodItemId: entry.foodItemId,
+          quantity: entry.quantity,
+          unit: entry.unit,
+          idempotencyKey: copyIdempotencyKey(entry.id, toDate),
+          sortOrder: base + index,
+          calories: entry.calories,
+          protein: entry.protein,
+          carbs: entry.carbs,
+          fat: entry.fat,
+          fiber: entry.fiber,
+          sugar: entry.sugar,
+          sodium: entry.sodium,
+          foodNameAtLog: entry.foodNameAtLog,
+          basisAtLog: entry.basisAtLog,
+          servingSizeAtLog: entry.servingSizeAtLog,
+          servingUnitAtLog: entry.servingUnitAtLog,
+          gramsAtLog: entry.gramsAtLog,
+          extraNutrientsAtLog: entry.extraNutrientsAtLog,
+        },
+      });
+      created.push({ id: entry.foodItem.id, name: entry.foodItem.name });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      skipped += 1;
+    }
+  }
+
+  await afterFoodsLogged(user.id, toDate, mealType, mealId, created);
+  revalidateAll();
+  return succeed({ added: created.length, skipped, mealId });
 }
 
 export async function updateMealEntry(input: unknown): Promise<ActionResult<null>> {

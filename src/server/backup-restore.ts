@@ -259,6 +259,9 @@ const SAFE_PROFILE_FIELDS = [
   "scoreWeights",
   "scoreOptionalTasks",
   "onboardingState",
+  // Parsed defensively on read (parseQuickTapPresets) — a hand-edited
+  // backup can only fall back to the defaults, never break a page.
+  "quickTapPresets",
 ] as const;
 
 export async function restoreBackupForUser(
