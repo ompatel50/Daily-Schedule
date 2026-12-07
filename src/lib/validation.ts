@@ -300,6 +300,81 @@ export const mealEntrySchema = z.object({
   idempotencyKey: z.string().min(8).max(80).optional(),
 });
 
+// --- recipes, meal plan, grocery (src/lib/logic/recipes.ts, grocery.ts) -------
+
+const recipeIngredientSchema = z
+  .object({
+    foodItemId: z.string().min(1).optional(),
+    provider: z.enum(FOOD_PROVIDERS).optional(),
+    externalId: z.string().min(1).max(64).optional(),
+    quantity: z.number().positive("Each ingredient needs an amount").max(100000),
+    unit: z.enum(SERVING_UNITS),
+    note: z.string().max(200).nullable().optional(),
+  })
+  .refine((row) => Boolean(row.foodItemId || row.externalId), { message: "Pick a food for every ingredient" });
+
+export const recipeSchema = z.object({
+  id: z.string().min(1).optional(),
+  name: z.string().trim().min(1, "Give the recipe a name").max(120),
+  servings: z.number().positive("Servings must be more than 0").max(500),
+  cookedWeightG: z.number().positive().max(100000).nullable().optional(),
+  notes: z.string().max(4000).nullable().optional(),
+  ingredients: z.array(recipeIngredientSchema).min(1, "Add at least one ingredient").max(80, "Up to 80 ingredients"),
+});
+
+export const pastedIngredientsSchema = z.object({
+  text: z.string().trim().min(1, "Paste an ingredient list").max(6000, "That list is too long — paste up to 6000 characters"),
+});
+
+export const plannedMealSchema = z.object({
+  date: dayKey,
+  mealType: z.enum(MEAL_TYPES),
+  foodItemId: z.string().min(1).optional(),
+  /** A provider result not cached yet — materialized on save, like logFood. */
+  provider: z.enum(FOOD_PROVIDERS).optional(),
+  externalId: z.string().min(1).max(64).optional(),
+  quantity: z.number().positive().max(10000),
+  unit: z.enum(SERVING_UNITS),
+  note: z.string().max(200).nullable().optional(),
+});
+
+export const planTemplateSchema = z.object({
+  templateId: z.string().min(1),
+  date: dayKey,
+  mealType: z.enum(MEAL_TYPES).optional(),
+});
+
+export const groceryGenerateSchema = z
+  .object({
+    fromDate: dayKey,
+    toDate: dayKey,
+    name: z.string().trim().max(80).optional(),
+  })
+  .refine((range) => range.fromDate <= range.toDate, { message: "The end date is before the start", path: ["toDate"] })
+  .refine(
+    (range) => (Date.parse(range.toDate) - Date.parse(range.fromDate)) / 86_400_000 <= 31,
+    { message: "Plan up to 31 days at a time", path: ["toDate"] },
+  );
+
+export const manualGroceryItemSchema = z.object({
+  listId: z.string().min(1),
+  name: z.string().trim().min(1, "Name the item").max(120),
+  quantityLabel: z.string().trim().max(40).optional(),
+  category: z.string().max(30).optional(),
+});
+
+export const groceryOpsSchema = z
+  .array(
+    z.object({
+      listId: z.string().min(1).max(64),
+      itemId: z.string().min(1).max(64),
+      field: z.enum(["checked", "haveIt"]),
+      value: z.boolean(),
+      at: z.union([z.number().finite(), z.string().max(40)]),
+    }),
+  )
+  .max(500);
+
 /** "Same as yesterday": copy one meal slot from a past day onto a day. */
 export const copyMealSchema = z.object({
   fromDate: dayKey,

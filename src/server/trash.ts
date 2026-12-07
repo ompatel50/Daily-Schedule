@@ -54,6 +54,8 @@ const MODULE_LABEL: Record<SoftDeleteModel, string> = {
   Goal: "Goals",
   InboxItem: "Inbox",
   LifeDocument: "Documents",
+  Recipe: "Recipes",
+  GroceryList: "Grocery lists",
   FoodItem: "Foods",
 };
 
@@ -99,8 +101,24 @@ const DESCRIBE: Record<SoftDeleteModel, (row: Row) => { title: string; detail: s
   Goal: (row) => ({ title: str(row, "label") ?? str(row, "metric") ?? "Goal", detail: null }),
   InboxItem: (row) => ({ title: str(row, "title") ?? "Inbox note", detail: null }),
   LifeDocument: (row) => ({ title: str(row, "name") ?? "Document", detail: null }),
+  Recipe: (row) => ({
+    title: str(row, "name") ?? "Recipe",
+    detail: typeof row.servings === "number" ? `${row.servings} servings` : null,
+  }),
+  GroceryList: (row) => ({
+    title: str(row, "name") ?? "Grocery list",
+    detail: [str(row, "fromDate"), str(row, "toDate")].filter(Boolean).join(" – ") || null,
+  }),
   FoodItem: (row) => ({ title: str(row, "name") ?? "Food", detail: str(row, "brand") }),
 };
+
+/**
+ * A recipe's backing food is trashed and restored WITH its recipe, so it is
+ * not listed on its own — the recipe row stands for both.
+ */
+function hiddenFromTrash(model: SoftDeleteModel, row: Row): boolean {
+  return model === "FoodItem" && row.captureSource === "recipe";
+}
 
 /** The delegate for a model name on the raw client ("Task" → client.task). */
 function delegateOf(model: SoftDeleteModel) {
@@ -123,6 +141,7 @@ export async function getTrashPage(): Promise<{
       take: LIST_CAP,
     })) as unknown as Row[];
     for (const row of rows) {
+      if (hiddenFromTrash(model, row)) continue;
       const deletedAt = row.deletedAt as Date;
       const { title, detail } = DESCRIBE[model](row);
       items.push({
@@ -148,7 +167,16 @@ export async function getTrashCount(): Promise<number> {
   const user = await getCurrentUser();
   const counts = await Promise.all(
     SOFT_DELETE_MODEL_NAMES.map((model) =>
-      delegateOf(model).count({ where: { userId: user.id, deletedAt: { not: null } } }),
+      delegateOf(model).count({
+        where: {
+          userId: user.id,
+          deletedAt: { not: null },
+          // NOT (captureSource = 'recipe') would also drop NULLs — spell it out.
+          ...(model === "FoodItem"
+            ? { OR: [{ captureSource: null }, { captureSource: { not: "recipe" } }] }
+            : {}),
+        } as Record<string, unknown> as { userId: string },
+      }),
     ),
   );
   return counts.reduce((total, count) => total + count, 0);

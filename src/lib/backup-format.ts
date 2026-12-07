@@ -149,6 +149,12 @@ export const BACKUP_TABLES = [
   "mealEntries",
   "mealTemplates",
   "mealTemplateItems",
+  // After foods: a recipe IS a food row plus its ingredient rows.
+  "recipes",
+  "recipeIngredients",
+  "plannedMeals",
+  "groceryLists",
+  "groceryItems",
   "healthImportBatches",
   "healthMetrics",
   "healthRecords",

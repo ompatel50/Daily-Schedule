@@ -52,6 +52,10 @@ export const SOFT_DELETE_MODEL_NAMES = [
   "Goal",
   "InboxItem",
   "LifeDocument",
+  // A recipe before its backing FoodItem: the retention sweep purges models
+  // in this order, and the food can only go once its recipe row has.
+  "Recipe",
+  "GroceryList",
   "FoodItem",
 ] as const;
 
@@ -221,7 +225,13 @@ export function trashStamp(): Date {
  * aborting the whole purge with an FK error.
  */
 export function purgeGuardFor(model: SoftDeleteModel): Record<string, unknown> {
-  return model === "FoodItem" ? { entries: { none: {} } } : {};
+  // A food is kept while a logged entry, a recipe ingredient or its own
+  // recipe row still points at it (all RESTRICT).
+  if (model === "FoodItem") return { entries: { none: {} }, recipeUses: { none: {} }, recipe: { is: null } };
+  // A recipe that was eaten stays in the Trash for the same reason its food
+  // does: the logged entries reference the recipe's food.
+  if (model === "Recipe") return { foodItem: { entries: { none: {} } } };
+  return {};
 }
 
 /** The cutoff before which trashed rows are purged for good. */

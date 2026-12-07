@@ -44,6 +44,8 @@ export const SEARCH_GROUPS = [
   "Meals",
   "Foods",
   "Meal templates",
+  "Recipes",
+  "Grocery lists",
   "Journal",
 ] as const;
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
@@ -86,6 +88,9 @@ export interface SearchRows {
   routines: Array<{ id: string; name: string; category: string }>;
   workoutTemplates: Array<{ id: string; name: string; type: string }>;
   mealTemplates: Array<{ id: string; name: string; mealType: string }>;
+  recipes: Array<{ id: string; name: string; servings: number }>;
+  /** Matched on the list name or any item on it. */
+  groceryLists: Array<{ id: string; name: string; fromDate: DayKey; itemCount: number }>;
   tasks: Array<{ id: string; title: string; status: string; dueDate: DayKey | null }>;
   projects: Array<{ id: string; name: string; status: string }>;
   tags: Array<{ id: string; name: string; taskCount: number; plannerCount: number }>;
@@ -146,6 +151,8 @@ export function emptySearchRows(): SearchRows {
     routines: [],
     workoutTemplates: [],
     mealTemplates: [],
+    recipes: [],
+    groceryLists: [],
     tasks: [],
     projects: [],
     tags: [],
@@ -486,6 +493,26 @@ export function buildSearchHits(rows: SearchRows, referenceDay: DayKey, term = "
       title: template.name,
       subtitle: `Meal template · ${template.mealType}`,
       href: "/nutrition",
+    });
+  }
+
+  for (const recipe of rows.recipes) {
+    hits.push({
+      id: `recipe-${recipe.id}`,
+      group: "Recipes",
+      title: recipe.name,
+      subtitle: `Recipe · ${recipe.servings} serving${recipe.servings === 1 ? "" : "s"}`,
+      href: `/nutrition/recipes/${recipe.id}`,
+    });
+  }
+
+  for (const list of rows.groceryLists) {
+    hits.push({
+      id: `grocery-${list.id}`,
+      group: "Grocery lists",
+      title: list.name,
+      subtitle: `Grocery list · ${list.itemCount} item${list.itemCount === 1 ? "" : "s"}`,
+      href: `/nutrition/grocery?list=${list.id}`,
     });
   }
 

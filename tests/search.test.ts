@@ -43,6 +43,8 @@ describe("global search hits", () => {
         workoutTemplates: [{ id: "wt", name: "Push day", type: "strength" }],
         foods: [{ id: "f", name: "Oats", brand: null, category: "grain", calories: 389 }],
         mealTemplates: [{ id: "mt", name: "Standard breakfast", mealType: "breakfast" }],
+        recipes: [{ id: "rc", name: "Chicken curry", servings: 4 }],
+        groceryLists: [{ id: "gl", name: "Week shop", fromDate: "2026-07-27", itemCount: 12 }],
         journal: [{ id: "j", title: null, content: "Long day but good.", date: "2026-07-29" }],
         tasks: [{ id: "t", title: "Renew passport", status: "open", dueDate: "2026-07-30" }],
         projects: [{ id: "p", name: "Move apartments", status: "active" }],
@@ -95,6 +97,8 @@ describe("global search hits", () => {
     expect(byGroup.get("Templates")?.href).toBe("/workouts");
     expect(byGroup.get("Foods")?.href).toBe("/nutrition");
     expect(byGroup.get("Meal templates")?.href).toBe("/nutrition");
+    expect(byGroup.get("Recipes")?.href).toBe("/nutrition/recipes/rc");
+    expect(byGroup.get("Grocery lists")?.href).toBe("/nutrition/grocery?list=gl");
     expect(byGroup.get("Journal")?.href).toBe("/today?date=2026-07-29");
     expect(byGroup.get("Tasks")?.href).toBe("/tasks");
     expect(byGroup.get("Projects")?.href).toBe("/tasks");

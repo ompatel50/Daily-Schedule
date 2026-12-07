@@ -62,12 +62,23 @@ export async function purgeTrashItem(
   // Only rows already in the Trash can be purged from here — a live row must
   // go through its own delete first. FK cascades take dependents (subtasks,
   // series occurrences, an account's transactions) with the purged row.
+  const recipeFood =
+    model === "Recipe"
+      ? (await raw.recipe.findFirst({ where: { id, userId: user.id }, select: { foodItemId: true } }))?.foodItemId
+      : null;
   const result = await delegateOf(model).deleteMany({
     where: { id, userId: user.id, deletedAt: { not: null }, ...purgeGuardFor(model) },
   });
   if (result.count === 0) {
     const stillTrashed = await loadTrashed(model, id, user.id);
     return fail(stillTrashed ? "It is still used by a logged entry, so it stays in the Trash" : "Not in the trash");
+  }
+  if (recipeFood) {
+    // The recipe's backing food goes with it (the guard keeps it if anything
+    // still references it).
+    await raw.foodItem.deleteMany({
+      where: { id: recipeFood, userId: user.id, deletedAt: { not: null }, ...purgeGuardFor("FoodItem") },
+    });
   }
   revalidateAll();
   return succeed(null);
@@ -301,6 +312,19 @@ export async function restoreTrashItem(
       await raw.goal.update({ where: { id }, data: { deletedAt: null } });
       restored = 1;
       await setScheduleEnabled(user.id, "goal", id, !goal.archivedAt && goal.active);
+      break;
+    }
+
+    case "Recipe": {
+      // The recipe and its backing food come back together (same stamp), so
+      // the recipe is searchable and loggable again in one step.
+      const recipe = (await raw.recipe.findFirst({ where: { id, userId: user.id }, select: { foodItemId: true } }))!;
+      await raw.recipe.update({ where: { id }, data: { deletedAt: null } });
+      await raw.foodItem.updateMany({
+        where: { id: recipe.foodItemId, userId: user.id, deletedAt: stamp },
+        data: { deletedAt: null },
+      });
+      restored = 1;
       break;
     }
 

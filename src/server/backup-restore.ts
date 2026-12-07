@@ -80,6 +80,11 @@ const MODEL_BY_TABLE: Record<BackupTable, string> = {
   mealEntries: "MealEntry",
   mealTemplates: "MealTemplate",
   mealTemplateItems: "MealTemplateItem",
+  recipes: "Recipe",
+  recipeIngredients: "RecipeIngredient",
+  plannedMeals: "PlannedMeal",
+  groceryLists: "GroceryList",
+  groceryItems: "GroceryItem",
   healthImportBatches: "HealthImportBatch",
   healthMetrics: "HealthMetric",
   healthRecords: "HealthRecord",
@@ -478,6 +483,59 @@ export async function restoreBackupForUser(
     if (!food) return null;
     mapped.templateId = map(row.templateId);
     mapped.foodItemId = food;
+    return mapped;
+  });
+
+  // A recipe's backing food is always the user's own row (remapped above);
+  // a recipe whose food did not make it is dropped with its ingredients.
+  prepare("recipes", (row) => {
+    const mapped = withId(row);
+    if (!mapped) return null;
+    const food = typeof row.foodItemId === "string" ? foodIdMap.get(row.foodItemId) : undefined;
+    if (!food) return null;
+    mapped.foodItemId = food;
+    return own(mapped);
+  });
+
+  const recipeKept = new Set(
+    (prepared.find((entry) => entry.table === "recipes")?.rows ?? []).map((row) => row.id as string),
+  );
+  prepare("recipeIngredients", (row) => {
+    const mapped = withId(row);
+    if (!mapped) return null;
+    const recipeId = inFile("recipes", row.recipeId) ? map(row.recipeId) : null;
+    if (!recipeId || !recipeKept.has(recipeId)) return null;
+    const food = typeof row.foodItemId === "string" ? foodIdMap.get(row.foodItemId) : undefined;
+    if (!food) return null;
+    mapped.recipeId = recipeId;
+    mapped.foodItemId = food;
+    return mapped;
+  });
+
+  prepare("plannedMeals", (row) => {
+    const mapped = withId(row);
+    if (!mapped) return null;
+    const food = typeof row.foodItemId === "string" ? foodIdMap.get(row.foodItemId) : undefined;
+    if (!food) return null;
+    mapped.foodItemId = food;
+    mapped.templateId = inFile("mealTemplates", row.templateId) ? map(row.templateId) : null;
+    // The logged entry is a loose link (no FK): keep it only if it came along.
+    mapped.mealEntryId = inFile("mealEntries", row.mealEntryId) ? map(row.mealEntryId) : null;
+    return own(mapped);
+  });
+
+  prepare("groceryLists", (row) => {
+    const mapped = withId(row);
+    return mapped ? own(mapped) : null;
+  });
+
+  prepare("groceryItems", (row) => {
+    const mapped = withId(row);
+    if (!mapped) return null;
+    if (!inFile("groceryLists", row.listId)) return null;
+    mapped.listId = map(row.listId);
+    mapped.foodItemId =
+      typeof row.foodItemId === "string" ? (foodIdMap.get(row.foodItemId) ?? null) : null;
     return mapped;
   });
 
@@ -885,6 +943,11 @@ export async function restoreBackupForUser(
         await db.scheduleItem.deleteMany({ where: { userId } });
         await db.meal.deleteMany({ where: { userId } });
         await db.mealTemplate.deleteMany({ where: { userId } });
+        await db.groceryItem.deleteMany({ where: { list: { userId } } });
+        await db.groceryList.deleteMany({ where: { userId } });
+        await db.plannedMeal.deleteMany({ where: { userId } });
+        await db.recipeIngredient.deleteMany({ where: { recipe: { userId } } });
+        await db.recipe.deleteMany({ where: { userId } });
         await db.workout.deleteMany({ where: { userId } });
         await db.workoutTemplate.deleteMany({ where: { userId } });
         await db.habitLog.deleteMany({ where: { userId } });
@@ -992,6 +1055,11 @@ export async function restoreBackupForUser(
     meals: await prisma.meal.count({ where: { userId } }),
     mealEntries: await prisma.mealEntry.count({ where: { meal: { userId } } }),
     mealTemplates: await prisma.mealTemplate.count({ where: { userId } }),
+    recipes: await prisma.recipe.count({ where: { userId } }),
+    recipeIngredients: await prisma.recipeIngredient.count({ where: { recipe: { userId } } }),
+    plannedMeals: await prisma.plannedMeal.count({ where: { userId } }),
+    groceryLists: await prisma.groceryList.count({ where: { userId } }),
+    groceryItems: await prisma.groceryItem.count({ where: { list: { userId } } }),
     healthImportBatches: await prisma.healthImportBatch.count({ where: { userId } }),
     healthMetrics: await prisma.healthMetric.count({ where: { userId } }),
     healthRecords: await prisma.healthRecord.count({ where: { userId } }),
