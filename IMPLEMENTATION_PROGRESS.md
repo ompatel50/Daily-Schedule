@@ -7165,3 +7165,75 @@ meaningless, rather than showing a disabled row.
   production build green.
 * Docs: docs/planner-recurrence.md (delete scopes + the chooser's ordering
   rule) and the README's recurrence bullet.
+
+## Feature — Quick Add Food ("Add by scan": barcode, label photo, review)
+
+### Audit: what existed, and what was extended rather than duplicated
+* **Barcode chain already existed** (`lookupFoodByBarcode` in `src/server/food.ts`): local →
+  Open Food Facts → USDA branded with GTIN verification, plus the camera dialog
+  (`BarcodeDetector` + `@zxing/browser`). Kept as the single lookup; changed only so the
+  user's own row wins over the shared cache row (`orderBy userId nulls last`), and the USDA
+  provider now also reads `USDA_API_KEY` as an alias of `USDA_FDC_API_KEY`.
+* **Camera logic** moved out of `barcode-scanner.tsx` into `use-barcode-camera.ts` so the
+  existing scanner and the new dialog share it; a new `insecure` phase explains plain-HTTP.
+* **FoodItem model and units** reused as-is: per-serving vs per-100g basis, core nutrients,
+  `extraNutrients` JSON for micros (`added sugars` added as a tracked extra, USDA id 1235,
+  OFF `added-sugars_100g`), completeness score, `searchKey` (now includes the barcode).
+* **Logging** goes through the existing `logFood`, so the rules engine's `meal.created`
+  trigger fires with no new trigger type.
+* **Search**: foods were already in `searchEverything`; nothing new needed beyond soft delete.
+* **Soft delete**: FoodItem was hard-deleted. It is now enrolled in the soft-delete extension
+  and the Trash ("Foods"). Because `MealEntry → FoodItem` is `onDelete: Restrict`, every purge
+  path (manual purge, Empty Trash, retention cron, backup restore) uses a new
+  `purgeGuardFor()` so a trashed food still referenced by an entry is kept, not FK-failed.
+* **Rate limiting** reuses the DB-backed `consumeRateLimit`; error logging reuses
+  `logRedactedError`.
+
+### New
+* `FoodItem.captureSource` (open_food_facts | usda | label_scan | manual), `FoodItem.deletedAt`,
+  and `FoodLabelScan` (scan → food link, barcode, status, model, attempts, extraction + flags
+  JSON, ~1024 px record photo as bytes). Migration `20261207190414_quick_add_food_scan`, additive.
+* `src/lib/logic/label-scan.ts` (pure): zod extraction schema, salvage parsing, unit
+  normalisation (g/mg/mcg; vitamin D IU → mcg, other IU refused), draft mapping, sanity checks
+  (4/4/9 with a fiber-at-2 variant, sub-totals vs totals, negatives, implausible values).
+  Every issue is a *flag* shown on the form — nothing is silently corrected.
+* `src/server/nutrition/label-extract.ts`: Anthropic vision call with structured output
+  (`betaZodOutputFormat`), model from `NUTRITION_EXTRACT_MODEL` (default `claude-opus-5-5`),
+  refusal fallbacks where supported, one retry on invalid JSON / transient error, then a
+  "partial" result with whatever was read. App-written error messages only.
+* `POST /api/nutrition/extract` (auth, 4.4 MB request cap, 6/min + 60/day per user, ≤3 images,
+  2 MB each, magic-byte type check, `maxDuration = 60`) and owner-only
+  `GET /api/nutrition/label-photo/[id]`.
+* `saveScannedFood` action: create or edit own food, link scan, optional same-step log
+  (a log failure is reported, the food stays saved). Unsaved scans swept after 24 h by the
+  reminders cron.
+* UI: `QuickAddFoodButton` / dialog (choose → barcode | label | manual → review),
+  `FoodReviewForm` (photo beside the form, flagged/uncertain fields highlighted, live
+  re-check, Save disabled on blocking errors, "Save & log"), client compression
+  (`src/lib/image-compress.ts`). An unknown barcode in the old scanner now offers
+  "Photograph the label".
+
+### Verification
+* Unit: `tests/label-scan.test.ts` (32), `tests/label-extract.test.ts` (19, mocked client:
+  retry-once, salvage, outage, rate-limit, auth, refusal, upload bounds),
+  `tests/food-lookup.test.ts` +5 (fallback order, all-miss, own-row preference, alias key,
+  no-USDA-key).
+* Integration (`tests/integration/quick-add-food.test.ts`, real Postgres): extract → draft
+  scan → save → link → log; re-scan updates instead of duplicating; cross-user food/scan/photo
+  isolation; server-side validation; abandoned-scan sweep; soft delete hidden from
+  search/lookup, listed in Trash, restore; purge removes scans; purge guard keeps an in-use
+  trashed food.
+* E2E (`tests/e2e/quick-add-food.spec.ts`): enter by hand → calorie-mismatch flag appears and
+  clears → Save & log → re-scanning the barcode reopens the same food for editing; Save stays
+  disabled without name + calories. Existing `barcode.spec.ts` still green. Review screen
+  checked at iPhone 13 size (the sticky Save bar now pins to the dialog's bottom edge).
+* Totals at commit: typecheck clean; lint 0 errors (new files warning-free); unit
+  1522/1522; integration 587/587 (one pre-existing contract — deleting another user's food
+  is a scoped no-op returning ok — kept); production build green.
+
+### Limits / not done
+* No live Anthropic call could be made from the build sandbox; the request shape is pinned
+  by tests against the SDK types. First real scan should be checked by hand.
+* Label photos are not included in JSON backups (bytes); the extraction JSON is.
+* The assistant remains Ollama-only; the hosted-model call is scoped to label reading and
+  is opt-in via `ANTHROPIC_API_KEY`.

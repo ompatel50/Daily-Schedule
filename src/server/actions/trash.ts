@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser } from "@/lib/db";
 import { prismaIncludingTrashed } from "@/lib/prisma";
-import { SOFT_DELETE_MODELS, type SoftDeleteModel } from "@/lib/soft-delete";
+import { purgeGuardFor, SOFT_DELETE_MODELS, type SoftDeleteModel } from "@/lib/soft-delete";
 import { operationalDayOf, operationalDayOfRecord } from "@/lib/logic/operational-day";
 import { parseSkipDates, serializeSkipDates } from "@/lib/logic/recurrence";
 import { resetMinuteOf } from "@/lib/logic/schedule";
@@ -63,9 +63,12 @@ export async function purgeTrashItem(
   // go through its own delete first. FK cascades take dependents (subtasks,
   // series occurrences, an account's transactions) with the purged row.
   const result = await delegateOf(model).deleteMany({
-    where: { id, userId: user.id, deletedAt: { not: null } },
+    where: { id, userId: user.id, deletedAt: { not: null }, ...purgeGuardFor(model) },
   });
-  if (result.count === 0) return fail("Not in the trash");
+  if (result.count === 0) {
+    const stillTrashed = await loadTrashed(model, id, user.id);
+    return fail(stillTrashed ? "It is still used by a logged entry, so it stays in the Trash" : "Not in the trash");
+  }
   revalidateAll();
   return succeed(null);
 }
@@ -326,7 +329,7 @@ export async function emptyTrash(): Promise<ActionResult<{ purged: number }>> {
   let purged = 0;
   for (const model of SOFT_DELETE_MODELS) {
     const result = await delegateOf(model as SoftDeleteModel).deleteMany({
-      where: { userId: user.id, deletedAt: { not: null } },
+      where: { userId: user.id, deletedAt: { not: null }, ...purgeGuardFor(model as SoftDeleteModel) },
     });
     purged += result.count;
   }

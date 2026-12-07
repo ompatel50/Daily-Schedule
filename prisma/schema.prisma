@@ -107,6 +107,7 @@ model User {
   habits                   Habit[]
   habitLogs                HabitLog[]
   foodItems                FoodItem[]
+  foodLabelScans           FoodLabelScan[]
   meals                    Meal[]
   mealTemplates            MealTemplate[]
   workouts                 Workout[]
@@ -642,6 +643,11 @@ model FoodItem {
   completeness   Float?
   /// True when the row exists only because a provider result was cached.
   cached         Boolean   @default(false)
+  /// How the user captured this food, for tracing a bad entry back to its
+  /// origin: "open_food_facts" | "usda" | "label_scan" | "manual". Null for
+  /// bundled rows, provider cache rows and custom foods from before the
+  /// column existed. Distinct from `provider`, which is cache identity.
+  captureSource  String?
 
   /// "per_100g" | "per_serving" | "per_package" | "per_item"
   basis String @default("per_100g")
@@ -667,14 +673,60 @@ model FoodItem {
 
   entries      MealEntry[]
   templateRows MealTemplateItem[]
+  labelScans   FoodLabelScan[]
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  /// Soft delete (src/lib/soft-delete.ts). Only user-owned rows are ever
+  /// trashed; shared bundled/cache rows (userId null) never are.
+  deletedAt DateTime?
 
   @@unique([provider, externalId])
   @@index([searchKey])
   @@index([userId])
   @@index([barcode])
+  @@index([userId, deletedAt])
+}
+
+/// One nutrition-label photo extraction (Quick Add Food → label scan).
+///
+/// Kept so a food created from a photo can be traced back to the label it
+/// was read from and re-edited against it. Only a downscaled record copy of
+/// the nutrition panel is stored (~1024 px JPEG) — the larger image sent to
+/// the model is never persisted. A scan that is never saved as a food is
+/// swept after 24 hours by the daily maintenance tick; a saved one lives and
+/// dies with its food (cascade on purge).
+model FoodLabelScan {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Set when the user saved a food from this scan. Null = still a draft.
+  foodItemId String?
+  foodItem   FoodItem? @relation(fields: [foodItemId], references: [id], onDelete: Cascade)
+
+  /// The barcode the user scanned first, when the label path followed a miss.
+  barcode String?
+
+  /// "extracted" (valid result) | "partial" (fell back with what was read) | "failed"
+  status   String @default("extracted")
+  /// The model id that produced the extraction (from NUTRITION_EXTRACT_MODEL).
+  model    String
+  /// How many model calls it took (1, or 2 after a retry).
+  attempts Int    @default(1)
+  /// JSON: the validated extraction as the model returned it, before the
+  /// user edited anything — the "what did the photo actually say" record.
+  extraction String?
+  /// JSON: the sanity-check flags shown on the review screen.
+  flags      String?
+
+  panelImage Bytes?
+  panelMime  String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([foodItemId])
 }
 
 model Meal {

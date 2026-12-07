@@ -37,6 +37,7 @@ import { MEAL_TYPE_META, MEAL_TYPES, type MealType } from "@/lib/enums";
 import { nutrientSnapshotFor } from "@/lib/logic/nutrition";
 import { cn, formatNumber } from "@/lib/utils";
 import { BarcodeScannerButton } from "@/components/nutrition/barcode-scanner";
+import { QuickAddFoodButton } from "@/components/nutrition/quick-add-food";
 import { logFood, toggleFavoriteFood } from "@/server/actions/nutrition";
 import {
   loadRecentFoodsAction,
@@ -167,8 +168,8 @@ export function FoodSearch({
 
   return (
     <div className="space-y-4">
-      <div className="flex gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-[12rem] flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -182,7 +183,9 @@ export function FoodSearch({
           )}
         </div>
         {/* A scanned product opens the same log dialog a picked result does. */}
-        <BarcodeScannerButton onFound={setSelected} />
+        <BarcodeScannerButton onFound={setSelected} date={date} defaultMealType={defaultMealType} />
+        {/* Add by scan: barcode / label photo / by hand → review → save (+ log). */}
+        <QuickAddFoodButton date={date} defaultMealType={defaultMealType} />
       </div>
 
       {!online && (

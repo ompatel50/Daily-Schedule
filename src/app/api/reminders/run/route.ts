@@ -5,6 +5,7 @@ import { runDailyAutomations } from "@/server/automation";
 import { sweepExpiredUploads } from "@/server/health-upload/session";
 import { runScheduledReminderPush } from "@/server/push";
 import { purgeExpiredTrash } from "@/server/trash";
+import { sweepAbandonedLabelScans } from "@/server/nutrition/label-scans";
 
 /** Constant-time equality over digests, safe for unequal lengths. */
 function secretMatches(candidate: string, expected: string): boolean {
@@ -49,12 +50,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // than the window are purged for good (src/server/trash.ts). Never fatal.
   const purgedTrash = await purgeExpiredTrash().catch(() => 0);
 
+  // Label-scan drafts that never became a food (photo taken, never saved)
+  // are dropped after 24 h — their photo has no reason to stay. Never fatal.
+  const sweptLabelScans = await sweepAbandonedLabelScans().catch(() => 0);
+
   // Tick-evaluated automation rules (fact thresholds, date rules, anomaly
   // triggers) — once per rule per operational day, deduplicated inside the
   // engine, never fatal.
   const automations = await runDailyAutomations().catch(() => ({ users: 0, fired: 0 }));
 
-  return NextResponse.json({ ...result, sweptUploads, purgedTrash, automations });
+  return NextResponse.json({ ...result, sweptUploads, purgedTrash, sweptLabelScans, automations });
 }
 
 export const dynamic = "force-dynamic";

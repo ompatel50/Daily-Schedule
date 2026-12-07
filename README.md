@@ -217,9 +217,47 @@ USDA is not set up, with the signup link.
 its public v2 API, identified by a descriptive `User-Agent` that names this app rather than you.
 The app never writes, uploads or contributes anything to it.
 
+**Label reading** (Quick Add Food's photo path) is opt-in and needs an Anthropic API key:
+
+```
+ANTHROPIC_API_KEY="sk-ant-..."
+# optional, defaults to claude-opus-5-5
+NUTRITION_EXTRACT_MODEL="claude-opus-5-5"
+```
+
+`USDA_API_KEY` is also accepted as an alias for `USDA_FDC_API_KEY`.
+
+#### Quick Add Food — "Add by scan"
+
+Next to the food search, **Add by scan** opens three paths that all end on the same review screen:
+
+1. **Barcode** — the camera decodes it (native `BarcodeDetector`, `@zxing/browser` on iPhone Safari)
+   or you type it. Lookup order: your own foods → Open Food Facts → USDA branded foods (GTIN-checked).
+   A hit prefills the review form; a miss goes straight to the label photo with the barcode carried along.
+2. **Label photo** — the nutrition panel (required) and the package front (optional). Photos are
+   shrunk in the browser to ~1600 px JPEG, sent to `POST /api/nutrition/extract`, read by Claude
+   into a strict schema (anything not printed comes back null — never guessed), validated with zod,
+   unit-normalised to g/mg/mcg, and sanity-checked (4/4/9 calories, sub-totals vs totals, negatives).
+   Mismatches are **flagged on the form, never silently corrected**. Invalid JSON is retried once,
+   then whatever was read opens the form for you to finish by hand.
+3. **Manual** — an empty review form.
+
+Nothing is saved until you press **Save** on the review screen; **Save & log** also adds it to a meal
+of the day you are on. The food keeps its barcode, its source (`open_food_facts`, `usda`,
+`label_scan`, `manual`) and a ~1024 px copy of the label photo, viewable later from the food. Saved
+foods appear in global search and go to the Trash like everything else. The extract route is
+rate-limited per user (6/min, 60/day) and caps size and count (≤3 images, 2 MB each, 4.4 MB request,
+JPEG/PNG/WebP checked by magic bytes). Scan drafts never saved are swept after 24 hours.
+
+The camera needs a secure context: `localhost` on the computer, or HTTPS on a phone (a Vercel
+preview, or an HTTPS tunnel to `npm run dev`). On plain HTTP the dialog says so and offers typing
+the barcode instead. The photo inputs open the phone's camera or library either way.
+
 #### What leaves your machine
 
-Only a search term or a public barcode, and only when local results are thin. Requests are sent
+Only a search term or a public barcode, and only when local results are thin — plus, **only when
+you use the label-photo path and have set `ANTHROPIC_API_KEY`**, the 1–2 label photos you took,
+sent to the Anthropic API to be read. Requests are sent
 with no cookies and no referrer. Your meals, meal history, goals, health metrics, schedule, habits,
 workouts and notes are never part of a provider request — there is no field in the provider
 interface through which they could travel, and `tests/food-lookup.test.ts` asserts it.
@@ -618,6 +656,11 @@ own [Ollama](https://ollama.com) server** (this machine or another on your
 network): no cloud AI, no API key, no subscription, and no fallback that sends
 data anywhere else. If Ollama is off, the assistant says so calmly and the
 rest of the app is untouched.
+
+(The assistant's no-cloud rule is unchanged. The one place the app calls a
+hosted model is Quick Add Food's label-photo path, which is opt-in via
+`ANTHROPIC_API_KEY`, sends only the label photos, and never sees your data —
+see Nutrition → Quick Add Food.)
 
 * **Three modes, server-enforced**: read-only (default) answers only; draft
   additionally proposes changes as previews; confirm lets a previewed change

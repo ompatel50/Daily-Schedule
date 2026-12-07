@@ -6,6 +6,7 @@ import { formatCents } from "@/lib/logic/money";
 import { centsOrLegacy } from "@/lib/logic/money";
 import {
   purgeCutoff,
+  purgeGuardFor,
   SOFT_DELETE_MODEL_NAMES,
   TRASH_RETENTION_DAYS,
   type SoftDeleteModel,
@@ -53,6 +54,7 @@ const MODULE_LABEL: Record<SoftDeleteModel, string> = {
   Goal: "Goals",
   InboxItem: "Inbox",
   LifeDocument: "Documents",
+  FoodItem: "Foods",
 };
 
 type Row = Record<string, unknown>;
@@ -97,6 +99,7 @@ const DESCRIBE: Record<SoftDeleteModel, (row: Row) => { title: string; detail: s
   Goal: (row) => ({ title: str(row, "label") ?? str(row, "metric") ?? "Goal", detail: null }),
   InboxItem: (row) => ({ title: str(row, "title") ?? "Inbox note", detail: null }),
   LifeDocument: (row) => ({ title: str(row, "name") ?? "Document", detail: null }),
+  FoodItem: (row) => ({ title: str(row, "name") ?? "Food", detail: str(row, "brand") }),
 };
 
 /** The delegate for a model name on the raw client ("Task" → client.task). */
@@ -164,7 +167,7 @@ export async function purgeExpiredTrash(now: Date = new Date()): Promise<number>
   let purged = 0;
   for (const model of SOFT_DELETE_MODEL_NAMES) {
     const result = await delegateOf(model).deleteMany({
-      where: { deletedAt: { lt: cutoff } },
+      where: { deletedAt: { lt: cutoff }, ...purgeGuardFor(model) },
     });
     purged += result.count;
   }

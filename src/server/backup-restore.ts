@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 
 import { prisma, prismaIncludingTrashed } from "@/lib/prisma";
 import { BACKUP_TABLES, type BackupFile, type BackupTable } from "@/lib/backup-format";
-import { SOFT_DELETE_MODELS } from "@/lib/soft-delete";
+import { purgeGuardFor, SOFT_DELETE_MODELS, type SoftDeleteModel } from "@/lib/soft-delete";
 
 /**
  * Restoring a backup into a *hosted, multi-user* database.
@@ -868,7 +868,9 @@ export async function restoreBackupForUser(
         const model = MODEL_BY_TABLE[table];
         if (!SOFT_DELETE_MODELS.has(model)) continue;
         const delegate = (model[0].toLowerCase() + model.slice(1)) as "task";
-        await db[delegate].deleteMany({ where: { userId, deletedAt: { not: null } } });
+        await db[delegate].deleteMany({
+          where: { userId, deletedAt: { not: null }, ...purgeGuardFor(model as SoftDeleteModel) },
+        });
       }
 
       if (mode === "replace") {

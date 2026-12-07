@@ -89,6 +89,8 @@ function row(overrides: RowOverrides = {}) {
     searchKey: (overrides.name ?? "Nutella").toLowerCase(),
     createdAt: new Date(),
     updatedAt: new Date(),
+    deletedAt: null,
+    captureSource: null,
   };
 }
 

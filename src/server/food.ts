@@ -637,8 +637,12 @@ export async function lookupFoodByBarcode(
 ): Promise<BarcodeLookupOutcome> {
   const code = barcode.trim();
 
+  // The user's own row wins over a shared cache row for the same code: it
+  // carries their corrections (a label they re-read, a fixed serving), and a
+  // re-scan must open THAT record, not the provider copy it superseded.
   const row = await prisma.foodItem.findFirst({
     where: { barcode: code, OR: [{ userId: null }, { userId }] },
+    orderBy: [{ userId: { sort: "asc", nulls: "last" } }, { updatedAt: "desc" }],
   });
   if (row) {
     const usage = await prisma.favoriteItem.findUnique({

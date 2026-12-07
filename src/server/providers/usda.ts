@@ -15,7 +15,8 @@ import {
 /**
  * USDA FoodData Central — the primary source for generic, unbranded foods.
  *
- * The API key is read from `process.env.USDA_FDC_API_KEY` inside this module,
+ * The API key is read from `process.env.USDA_FDC_API_KEY` (or its alias
+ * `USDA_API_KEY`, the name the Quick Add Food spec uses) inside this module,
  * which is `server-only`. It is passed as a query parameter because that is the
  * only authentication FDC accepts, which is exactly why no error path here ever
  * echoes a URL: the key would travel with it into a log or a toast.
@@ -26,7 +27,7 @@ const TIMEOUT_MS = 8000;
 
 /** Read at call time, not module load, so tests and setup flows see changes. */
 function apiKey(): string | null {
-  const key = process.env.USDA_FDC_API_KEY?.trim();
+  const key = (process.env.USDA_FDC_API_KEY || process.env.USDA_API_KEY)?.trim();
   return key ? key : null;
 }
 

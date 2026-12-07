@@ -87,6 +87,8 @@ function row(overrides: RowOverrides = {}) {
     searchKey: (overrides.name ?? "Rolled oats").toLowerCase(),
     createdAt: new Date(),
     updatedAt: new Date(),
+    deletedAt: null,
+    captureSource: null,
   };
 }
 
@@ -488,6 +490,66 @@ describe("barcode lookup", () => {
     const outcome = await lookupFoodByBarcode(USER, "9999999999999");
     expect(outcome.food).toBeNull();
     expect(outcome.failure).toBeNull();
+  });
+
+  it("Quick Add chain: your foods → Open Food Facts → USDA, in that order, each only on a miss", async () => {
+    stubFetch((url) =>
+      url.includes("openfoodfacts") ? { json: offMissingProductResponse } : { json: usdaSearchResponse },
+    );
+
+    await lookupFoodByBarcode(USER, "0016000275287");
+
+    // (a) the database first …
+    expect(foodItem.findFirst).toHaveBeenCalledTimes(1);
+    // (b) then OFF, (c) then USDA — strictly in that order.
+    expect(fetchCalls).toHaveLength(2);
+    expect(fetchCalls[0]).toContain("openfoodfacts");
+    expect(fetchCalls[1]).toContain("api.nal.usda.gov");
+  });
+
+  it("a miss everywhere is a definitive not-found (the cue for the label photo), not an error", async () => {
+    stubFetch((url) =>
+      url.includes("openfoodfacts") ? { json: offMissingProductResponse } : { json: { foods: [] } },
+    );
+
+    const outcome = await lookupFoodByBarcode(USER, "0000000000017");
+    expect(outcome).toEqual({ food: null, failure: null });
+  });
+
+  it("prefers the user's own copy of a barcode over a shared cache row", async () => {
+    foodItem.findFirst.mockResolvedValue(row({ id: "mine", isCustom: true }));
+    stubFetch(() => ({ json: offProductResponse }));
+
+    const outcome = await lookupFoodByBarcode(USER, "3017620422003");
+    expect(outcome.food?.id).toBe("mine");
+    const query = foodItem.findFirst.mock.calls[0][0];
+    expect(query.where).toEqual({ barcode: "3017620422003", OR: [{ userId: null }, { userId: USER }] });
+    // userId ascending, NULLS LAST: a user-owned row sorts before userId null.
+    expect(query.orderBy[0]).toEqual({ userId: { sort: "asc", nulls: "last" } });
+    expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("accepts USDA_API_KEY as an alias for USDA_FDC_API_KEY", async () => {
+    delete process.env.USDA_FDC_API_KEY;
+    process.env.USDA_API_KEY = "alias-key";
+    try {
+      stubFetch((url) =>
+        url.includes("openfoodfacts") ? { json: offMissingProductResponse } : { json: usdaSearchResponse },
+      );
+      const outcome = await lookupFoodByBarcode(USER, "0016000275287");
+      expect(outcome.food).toMatchObject({ provider: "usda" });
+      expect(fetchCalls.some((url) => url.includes("api_key=alias-key"))).toBe(true);
+    } finally {
+      delete process.env.USDA_API_KEY;
+    }
+  });
+
+  it("without any USDA key, an OFF miss is still a clean not-found", async () => {
+    delete process.env.USDA_FDC_API_KEY;
+    stubFetch(() => ({ json: offMissingProductResponse }));
+    const outcome = await lookupFoodByBarcode(USER, "0016000275287");
+    expect(outcome).toEqual({ food: null, failure: null });
+    expect(fetchCalls.every((url) => url.includes("openfoodfacts"))).toBe(true);
   });
 
   it("rescues an Open Food Facts outage through the USDA fallback", async () => {
