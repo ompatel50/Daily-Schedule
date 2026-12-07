@@ -118,7 +118,7 @@ export default async function TodayPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <SectionCard
             title="Your day"
             icon={CheckCircle2}
@@ -196,7 +196,7 @@ export default async function TodayPage({
           <MealHelpersCard view={helpers} />
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <QuickTapCard view={quickTap} compact />
 
           <DayScoreCard score={score}>

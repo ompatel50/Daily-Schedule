@@ -45,7 +45,10 @@ test("caffeine presets log with a total, and the toast's Undo removes it", async
 
   await caffeine.getByRole("button", { name: /Log Espresso, 63 mg caffeine/ }).click();
   await expect.poll(() => total(caffeine)).toBe(before + 63);
-  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  // The toast slides in; let it settle before pressing its action.
+  const undo = page.locator("[data-sonner-toast]").filter({ hasText: "63 mg caffeine" }).getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeVisible();
+  await undo.click({ timeout: 10_000 });
   await expect.poll(() => total(caffeine)).toBe(before);
 });
 

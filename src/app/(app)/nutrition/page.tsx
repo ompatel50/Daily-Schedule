@@ -171,7 +171,7 @@ export default async function NutritionPage({
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        <div className="space-y-6 lg:col-span-3">
+        <div className="min-w-0 space-y-6 lg:col-span-3">
           <SectionCard title="Log food" icon={Search} accent="text-domain-nutrition">
             <FoodSearch
               date={date}
@@ -224,7 +224,7 @@ export default async function NutritionPage({
           </SectionCard>
         </div>
 
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <RemainingMacrosCard view={helpers} />
 
           <QuickTapCard view={quickTap} compact />

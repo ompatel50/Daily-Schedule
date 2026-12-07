@@ -7424,6 +7424,12 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   with seeded history and targets. Two fixes came from them: the quick-log
   card listed every meal's suggestions (now one meal at a time), and the fit
   helper suggested doubled portions early in the day (now never scales up).
+* Full runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit
+  1555; integration 601/601; e2e 165 passed / 2 skipped. The first full e2e
+  run caught three regressions, fixed before this was final: the meal picker's
+  scroll row forced 357px of width into the page grid at 320px (now wraps; page
+  columns are `min-w-0`), the fit reason's orange text failed axe contrast
+  (2.78:1), and the toast Undo was clicked mid-animation in the new spec.
 
 ### Known limits
 * Recipes are recognised as fit candidates once Phase 3 adds them

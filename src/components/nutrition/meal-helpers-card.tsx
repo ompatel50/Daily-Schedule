@@ -95,13 +95,13 @@ export function MealHelpersCard({ view }: { view: MealHelpersView }) {
       ) : (
         <div className="space-y-3" data-meal-slot={slot.mealType}>
           {useful.length > 1 && (
-            <div className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1" role="group" aria-label="Meal">
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Meal">
               {useful.map((candidate) => (
                 <Button
                   key={candidate.mealType}
                   size="sm"
                   variant={candidate.mealType === slot.mealType ? "default" : "ghost"}
-                  className="h-11 shrink-0 rounded-full px-4 md:h-8"
+                  className="h-11 rounded-full px-4 md:h-8"
                   aria-pressed={candidate.mealType === slot.mealType}
                   onClick={() => setChosen(candidate.mealType)}
                 >
@@ -244,7 +244,7 @@ export function RemainingMacrosCard({ view }: { view: MealHelpersView }) {
                           {portion(fit.quantity, fit.unit)} · {formatNumber(fit.macros.calories)} kcal · P {formatNumber(fit.macros.protein)} · C{" "}
                           {formatNumber(fit.macros.carbs)} · F {formatNumber(fit.macros.fat)}
                         </p>
-                        <p className="text-xs text-domain-nutrition">{fit.reason}</p>
+                        <p className="text-xs font-medium text-foreground/80">{fit.reason}</p>
                       </div>
                       <Button
                         size="icon"
