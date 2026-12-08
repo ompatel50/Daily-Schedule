@@ -7699,3 +7699,108 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   points to the keyboard's dictation mic, which works everywhere.
 * A plate read is a single pass (no "re-read" of one row); edit the row or
   pick a food by hand.
+
+## Phase 5 — Correlations: new candidate pairs (feature 12)
+
+### Audit (what existed)
+* `src/lib/logic/correlations.ts`: an explicit candidate list (13 pairs),
+  Spearman's ρ with tie-aware ranks and a t-approximation p, a 30-paired-day
+  floor, Benjamini–Hochberg at q ≤ 0.05 across every tested pair, a
+  dominant-value guard, no imputation, correlational wording only. Kept
+  as-is; nothing in the statistics changed.
+* The daily fact layer is the `CalendarDaySummary` cache (one row per user
+  per operational day, recomputed by every write path) read through
+  `dailyFactFromSummary` with missing data as null.
+* "Water vs day score" was already a candidate (`hydration-score`).
+* Missing for the feature: any notion of *when* — a `Meal.time` is its
+  type's default (dinner = 19:00), never a measurement; caffeine taps
+  (Phase 2) store `recordedAt`; planner items and tasks store `createdAt`.
+* The Insights card's `text-domain-goal` / `border-l-domain-goal` accents
+  were no-ops: there was no `goal` domain colour (also on Automation and
+  Settings).
+
+### What was added / extended
+* **Fact layer** (`daily-facts.ts`, `summaries.ts`): `lastMealMinute`
+  (latest entry *logged during the day*, on the operational axis — 00:40
+  after a 4:00 reset is 1480; entries back-filled later are no evidence),
+  `caffeineMg` / `lateCaffeineMg` (split at 14:00 local; null when no
+  caffeine was logged, null when an untimed reading makes it undecidable,
+  capped at the day total), `plannedAhead` (planner blocks + tasks for the
+  day created during the previous operational day; materialised recurring
+  occurrences excluded, edited exceptions included). Pure helpers
+  `lastLoggedMinute`, `lateCaffeineMgOf`, `plannedAheadCount`; the user's
+  timezone and day reset come from the one operational-day module.
+* **`FACTS_VERSION`** stamped on every row. Rows written before Phase 5
+  read as "no timing evidence" (never as early meals or zero planning) and
+  are recomputed lazily by the correlation read: at most 40 per Insights
+  load, newest first — the cache is always safe to recompute.
+* **Engine** (`correlations.ts`): new variables `lateMeal`, `lateCaffeine`
+  (binary), `protein`, `plannedAhead` (binary); new pairs
+  `late-meal-sleep-next`, `late-caffeine-sleep-next` (lag 1: sleep is
+  credited to the morning it ends), `protein-volume`, `plan-ahead-tasks`.
+  Every candidate — old and new — now carries a `reason`, returned on
+  findings and pending pairs. `describePair` names a pair for lists.
+* **Insights card**: findings as short cards (headline, group means, "Why
+  it's checked", ρ · n · window, links); a "Still collecting" list with a
+  progress bar and "N of 30 days" for every pending pair, three shown and
+  the rest behind "Show N more". The `goal` domain colour now exists
+  (light/dark), so the accents render here and on Automation/Settings.
+
+### Schema
+* `20261208160000_correlation_timing_facts`: `CalendarDaySummary` gains
+  `lastMealMinute INT NULL`, `caffeineMg` / `lateCaffeineMg DOUBLE NULL`,
+  `plannedAhead INT NOT NULL DEFAULT 0`, `factsVersion INT NOT NULL
+  DEFAULT 0`. Additive.
+
+### Decisions
+* Late eating is measured by **log time**. It is the only clock the app
+  has; a same-day log is a fair proxy, a back-fill is not, so back-filled
+  days drop out instead of reading as early. Stated in the README.
+* Days with no caffeine logged are unknown, not "no late caffeine": the
+  app can't tell abstaining from not tracking. The pair therefore compares
+  late-caffeine days with earlier-caffeine days.
+* Protein vs volume is same-day and only on training days (volume is a
+  performance measure; a rest day is "not measured").
+* Four new comparisons widen the Benjamini–Hochberg family from 13 to 17,
+  which is the intended cost of testing more — no pair is exempt.
+* Lazy refresh instead of a deploy-time backfill: recomputing a day needs
+  the full app computation (score, goals), and the deploy step runs only
+  `prisma migrate deploy`.
+
+### Verification
+* Unit +13 (`tests/correlation-candidates.test.ts`): every candidate has a
+  reason and valid variables, ids unique; the new variables' null rules
+  (no same-day log, no caffeine logged, pre-version rows → dropped; 9 pm and
+  2 pm lines); each new pair through the real engine on synthetic data (late
+  meals → shorter next-night sleep found as a negative association with the
+  right group sizes and non-causal wording; caffeine-less days keep the pair
+  pending; protein ↔ volume on training days only; planning ahead ↔ tasks);
+  the timing helpers (operational axis, back-fills ignored, untimed caffeine,
+  cap at total, recurring occurrences excluded). Existing fact fixtures
+  extended.
+* Integration +7 (`tests/integration/correlation-timing.test.ts`, real
+  Postgres, America/New_York with a 4:00 reset): last logged minute incl.
+  the after-midnight tail and back-fills; caffeine split / zero / untimed /
+  none; planned-ahead counting (evening-before block and task yes, same-day
+  and generated occurrence no); no cross-user reads; a pre-Phase-5 row reads
+  as no evidence until the Insights read refreshes it; the bounded refresh
+  (newest first, only the reader's rows, terminates). The existing
+  correlation suite now seeds current-version rows.
+* E2E +1 (`tests/e2e/insights.spec.ts`, 390×844 touch): pending pairs show
+  "N of 30 days" and a reason, the fold expands, no sideways scroll.
+* Screenshots looked at: Insights at 390×844 light and 375×667 dark,
+  collapsed and expanded. Fixes from them: the progress bars rendered empty
+  and the card's accent was invisible (the missing `goal` colour), and the
+  pending heading repeated "Not enough data yet" under the empty-state box
+  (now "Still collecting").
+* Runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit 1632;
+  integration 635/635; e2e 178 passed / 2 skipped.
+
+### Known limits
+* Meal timing reflects logging habits: someone who logs dinner the next
+  morning gets no late-eating data at all (by design, rather than wrong
+  data).
+* A long history catches up 40 days per Insights visit (180-day window →
+  up to five visits); until then the new pairs simply show fewer days.
+* Correlation ≠ causation, and the card says so; nothing here suggests a
+  change in behaviour.

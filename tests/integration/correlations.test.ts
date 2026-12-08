@@ -13,6 +13,7 @@ import {
   CORRELATION_WINDOW_DAYS,
   MIN_PAIRED_OBSERVATIONS,
 } from "@/lib/logic/correlations";
+import { FACTS_VERSION } from "@/lib/logic/daily-facts";
 import { getCorrelationReport } from "@/server/insights";
 import { resetDatabase, twoUsers, type User } from "./helpers";
 
@@ -35,6 +36,9 @@ async function seedDay(
       sleepHours: data.sleepHours ?? null,
       habitsDue: data.habitsDue ?? 0,
       habitsDone: data.habitsDone ?? 0,
+      // Current rows: the Insights read refreshes stale ones from source data,
+      // which would (correctly) wipe a hand-seeded row.
+      factsVersion: FACTS_VERSION,
     },
   });
 }

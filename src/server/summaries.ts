@@ -17,8 +17,12 @@
 import { prisma } from "@/lib/prisma";
 import { type DayKey, dayRange, daysBetween, shiftDay, weekRange } from "@/lib/date";
 import {
+  FACTS_VERSION,
   dailyFactFromSummary,
   financeDayFacts,
+  lastLoggedMinute,
+  lateCaffeineMgOf,
+  plannedAheadCount,
   plannerMinuteFacts,
   workoutDayFacts,
 } from "@/lib/logic/daily-facts";
@@ -58,6 +62,7 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
   // Tasks live on instants (createdAt/completedAt); the operational-day
   // window converts the day key to real bounds — never hand-subtracted hours.
   const dayWindow = operationalDayWindow(date, settings.timezone, resetMinuteOf(settings));
+  const previousWindow = operationalDayWindow(shiftDay(date, -1), settings.timezone, resetMinuteOf(settings));
 
   const [
     items,
@@ -73,6 +78,7 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
     tasksCreated,
     tasksCompleted,
     tasksDueOpen,
+    tasksDue,
   ] = await Promise.all([
     // Planner records of the OPERATIONAL day — includes the after-midnight
     // tail on the next calendar date. Every other record type here stores its
@@ -85,6 +91,9 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
         startMinute: true,
         endMinute: true,
         category: true,
+        createdAt: true,
+        seriesId: true,
+        isException: true,
       },
     }),
     // Habit due-ness comes from the shared schedule engine, so a weekday habit
@@ -145,6 +154,7 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
       where: { userId, completedAt: { gte: dayWindow.start, lt: dayWindow.end } },
     }),
     prisma.task.count({ where: { userId, dueDate: date, status: "open" } }),
+    prisma.task.findMany({ where: { userId, dueDate: date }, select: { createdAt: true } }),
   ]);
 
   const plannedCount = items.length;
@@ -195,6 +205,29 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
   const aggregated = aggregateDayAll(metrics);
   const metricValue = (type: string) => aggregated.get(type)?.value ?? null;
 
+  // Timing facts for the correlation candidates (pure helpers in
+  // daily-facts.ts carry the rules; this only gathers their inputs).
+  const resetMinute = resetMinuteOf(settings);
+  const lastMealMinute = lastLoggedMinute(
+    entries.map((entry) => entry.createdAt),
+    dayWindow,
+    settings.timezone,
+    resetMinute,
+  );
+  const caffeineMg = metricValue("caffeine_mg");
+  const lateCaffeineMg = lateCaffeineMgOf(
+    metrics
+      .filter((metric) => metric.type === "caffeine_mg")
+      .map((metric) => ({
+        mg: metric.unit === "g" ? metric.value * 1000 : metric.value,
+        at: metric.recordedAt ?? metric.startAt ?? null,
+      })),
+    caffeineMg,
+    settings.timezone,
+    resetMinute,
+  );
+  const plannedAhead = plannedAheadCount(items, tasksDue, previousWindow);
+
   const data = {
     plannedCount,
     completedCount,
@@ -236,6 +269,11 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
     hrv: metricValue("hrv"),
     activeCalories: metricValue("active_calories"),
     hydrationMl: metricValue("hydration_ml"),
+    lastMealMinute,
+    caffeineMg,
+    lateCaffeineMg,
+    plannedAhead,
+    factsVersion: FACTS_VERSION,
     score: dayScore.score ?? 0,
     scoreApplicable: dayScore.totals.applicable,
     scoreCompleted: dayScore.totals.completed,
@@ -259,6 +297,35 @@ export async function recomputeDay(userId: string, date: DayKey): Promise<void> 
 export async function getDailyFacts(userId: string, from: DayKey, to: DayKey) {
   const summaries = await getSummaries(userId, from, to);
   return summaries.map(dailyFactFromSummary);
+}
+
+/**
+ * Most stale rows one read refreshes. A row written before the current
+ * `FACTS_VERSION` lacks the newer columns; recomputing is always safe (the
+ * table is a cache), but a page read must stay quick, so a long history
+ * catches up over a few visits — newest days first, where it matters most.
+ */
+export const STALE_REFRESH_LIMIT = 40;
+
+/** Recompute up to `limit` summaries in the range written by an older fact
+ * layer. Returns how many were refreshed. One indexed read when none are. */
+export async function refreshStaleSummaries(
+  userId: string,
+  from: DayKey,
+  to: DayKey,
+  limit = STALE_REFRESH_LIMIT,
+): Promise<number> {
+  const stale = await prisma.calendarDaySummary.findMany({
+    where: { userId, date: { gte: from, lte: to }, factsVersion: { lt: FACTS_VERSION } },
+    select: { date: true },
+    orderBy: { date: "desc" },
+    take: limit,
+  });
+  if (stale.length === 0) return 0;
+  return recomputeDaysFor(
+    userId,
+    stale.map((row) => row.date),
+  );
 }
 
 /** How many days recompute concurrently during a rebuild. */

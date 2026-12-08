@@ -55,6 +55,7 @@ const config: Config = {
           health: "hsl(var(--domain-health))",
           task: "hsl(var(--domain-task))",
           finance: "hsl(var(--domain-finance))",
+          goal: "hsl(var(--domain-goal))",
         },
       },
       borderRadius: {

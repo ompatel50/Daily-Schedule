@@ -39,6 +39,7 @@
     --domain-health: 199 89% 48%;
     --domain-task: 239 84% 67%;
     --domain-finance: 173 80% 40%;
+    --domain-goal: 330 75% 50%;
 
     --radius: 0.7rem;
 
@@ -86,6 +87,7 @@
     --domain-health: 199 89% 60%;
     --domain-task: 234 89% 74%;
     --domain-finance: 172 66% 50%;
+    --domain-goal: 330 85% 68%;
   }
 }
 

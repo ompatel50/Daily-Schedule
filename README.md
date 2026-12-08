@@ -514,6 +514,12 @@ and a committed test asserts the health modules contain no network call at all. 
 * Health trends: body weight with a 7-day average, steps against goal, sleep and resting heart
   rate.
 * Manual health metric entry.
+* **Patterns in your data**: a fixed list of candidate pairs (each with the reason it is checked —
+  e.g. a last meal after 9 pm vs the next night's sleep, caffeine after 2 pm vs sleep, protein vs
+  training volume, water vs day score, planning the night before vs tasks completed), tested with
+  Spearman's ρ on at least 30 paired days and a Benjamini–Hochberg correction across every pair.
+  Findings are worded as associations only; pairs still collecting show "N of 30 days". Meal
+  timing uses when entries were *logged* on the day itself (there is no separate eaten-at time).
 
 ### 8. Today — `/today`
 

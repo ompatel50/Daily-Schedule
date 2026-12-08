@@ -1740,6 +1740,25 @@ model CalendarDaySummary {
   activeCalories Float?
   hydrationMl    Float?
 
+  /// Timing facts for the correlation candidates (src/lib/logic/daily-facts.ts).
+  /// When the day's last food entry was LOGGED, as a minute on the
+  /// operational day's axis (after-midnight tail past 1440). Only entries
+  /// logged during the day itself count — a back-filled entry says nothing
+  /// about when it was eaten — so null means "no timing evidence".
+  lastMealMinute Int?
+  /// Caffeine total (mg) and the part logged at or after 14:00; both null
+  /// when no caffeine was logged (unknown, not zero). The late part is null
+  /// when an untimed reading makes it undecidable.
+  caffeineMg     Float?
+  lateCaffeineMg Float?
+  /// Planner blocks and tasks for this day created during the PREVIOUS
+  /// operational day ("planned the night before"). Materialised recurring
+  /// occurrences don't count — nobody planned those that evening.
+  plannedAhead   Int    @default(0)
+  /// Which fact-layer version wrote this row; rows below the current
+  /// FACTS_VERSION are recomputed lazily (src/server/insights.ts).
+  factsVersion   Int    @default(0)
+
   /// 0–100 day score for the heatmap, produced by src/server/day-score.ts.
   ///
   /// Read it together with `scoreApplicable`: when that is 0 the day had no
