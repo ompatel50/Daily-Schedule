@@ -102,7 +102,7 @@ export default async function HealthPage() {
           title="Health"
           description="Activity, sleep, heart, body, nutrition and vitals — private to your account."
         />
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <EmptyState
             className="lg:col-span-2"
             icon={HeartPulse}
@@ -204,7 +204,7 @@ export default async function HealthPage() {
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <div className="grid gap-4 sm:grid-cols-2">
             {dashboard.groups.map((group) => {

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CornerDownLeft, Loader2, Sparkles } from "lucide-react";
+import { CornerDownLeft, Loader2, Mic, MicOff, SkipForward, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -60,7 +60,10 @@ import {
   type FoodCandidate,
   type HabitCandidate,
 } from "@/server/actions/capture";
+import { splitSpokenCapture } from "@/lib/logic/voice-capture";
 import { useUIStore } from "@/store/ui-store";
+
+import { SPEECH_PROBLEM_TEXT, useSpeechCapture } from "./use-speech";
 
 const EXAMPLES = [
   "Deep work 9-11am !high",
@@ -115,6 +118,31 @@ export function CaptureDialog() {
   const [edits, setEdits] = React.useState<Record<string, unknown>>({});
   const [habitChoice, setHabitChoice] = React.useState<string | null>(null);
 
+  // Voice / multi-item: the lines still to review after the current one.
+  // Each is confirmed on its own — one sentence never saves several things at once.
+  const [queue, setQueue] = React.useState<string[]>([]);
+  const [batchTotal, setBatchTotal] = React.useState(0);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  const startBatch = React.useCallback((lines: string[]) => {
+    if (lines.length === 0) return;
+    setText(lines[0]);
+    setQueue(lines.slice(1));
+    setBatchTotal(lines.length > 1 ? lines.length : 0);
+  }, []);
+  const speech = useSpeechCapture((transcript) => startBatch(splitSpokenCapture(transcript)));
+  const speechProblem = speech.problem;
+  const clearSpeechProblem = speech.clearProblem;
+  const showDictationHelp = speechProblem === "unsupported" || speechProblem === "denied";
+
+  function advance(): boolean {
+    if (queue.length === 0) return false;
+    setText(queue[0]);
+    setQueue(queue.slice(1));
+    setFoodRows([]);
+    return true;
+  }
+
   const nowMinute = React.useMemo(() => {
     if (!open) return null;
     const now = new Date();
@@ -135,6 +163,8 @@ export function CaptureDialog() {
   );
 
   const ambiguous = !chosenIntent && parse.alternates.length > 0;
+  // Keyboard dictation (or typing) of several things at once can be split too.
+  const splitLines = React.useMemo(() => splitSpokenCapture(text), [text]);
 
   React.useEffect(() => {
     if (!open) {
@@ -144,8 +174,11 @@ export function CaptureDialog() {
       setHabitChoice(null);
       setFoodRows([]);
       setHabitCandidates([]);
+      setQueue([]);
+      setBatchTotal(0);
+      clearSpeechProblem();
     }
-  }, [open]);
+  }, [open, clearSpeechProblem]);
 
   // Render-time resets (the react.dev "adjusting state when a prop changes"
   // pattern — no effect, no cascading render): new text discards a manual
@@ -265,7 +298,7 @@ export function CaptureDialog() {
             onClick: () => router.push(result.data.href),
           },
         });
-        setOpen(false);
+        if (!advance()) setOpen(false);
         router.refresh();
       } else {
         toast.error(result.error);
@@ -401,9 +434,13 @@ export function CaptureDialog() {
         </DialogHeader>
 
         <div className="space-y-3">
+          <div className="flex items-center gap-2">
           <Input
+            ref={inputRef}
             autoFocus
-            value={text}
+            enterKeyHint="done"
+            autoCapitalize="sentences"
+            value={speech.listening && speech.interim ? speech.interim : text}
             placeholder="Try: spent 12.40 at chipotle — or just type a plan"
             aria-label="Capture anything"
             onChange={(event) => setText(event.target.value)}
@@ -413,8 +450,65 @@ export function CaptureDialog() {
                 submit();
               }
             }}
-            className="h-11 text-base"
+            className="h-11 min-w-0 flex-1 text-base"
           />
+            <Button
+              type="button"
+              size="icon"
+              variant={speech.listening ? "default" : "outline"}
+              className="h-11 w-11 shrink-0"
+              aria-label={speech.listening ? "Stop listening" : "Speak a capture"}
+              aria-pressed={speech.listening}
+              onClick={() => {
+                if (speech.listening) speech.stop();
+                else speech.start();
+              }}
+            >
+              {speech.listening ? <MicOff /> : <Mic />}
+            </Button>
+          </div>
+
+          {(speech.listening || speechProblem || showDictationHelp) && (
+            <div role="status" className="space-y-1 rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground">
+              {speech.listening && <p className="font-medium text-foreground">Listening… say one or more things.</p>}
+              {speechProblem && <p className="font-medium text-foreground">{SPEECH_PROBLEM_TEXT[speechProblem]}</p>}
+              {showDictationHelp && (
+                <p>
+                  Tap the text box, then the microphone key on your keyboard to dictate. Several things in one
+                  sentence are split for you to review one by one.
+                </p>
+              )}
+              <p>
+                Speech is turned into text by your browser&apos;s own speech service (Apple&apos;s on iPhone). No
+                audio is sent to or kept by Personal OS.
+              </p>
+            </div>
+          )}
+
+          {batchTotal > 1 && (
+            <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-1.5 text-xs">
+              <span className="font-medium">
+                Item {batchTotal - queue.length} of {batchTotal}
+              </span>
+              {queue.length > 0 && (
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">Next: {queue[0]}</span>
+              )}
+              {queue.length > 0 && (
+                <Button type="button" size="sm" variant="ghost" className="ml-auto h-9 gap-1" onClick={() => advance()}>
+                  <SkipForward className="h-3.5 w-3.5" /> Skip
+                </Button>
+              )}
+            </div>
+          )}
+
+          {batchTotal === 0 && splitLines.length > 1 && (
+            <div className="flex items-center gap-2 rounded-lg bg-muted/60 px-3 py-1.5 text-xs">
+              <span className="min-w-0 flex-1">That reads as {splitLines.length} separate things.</span>
+              <Button type="button" size="sm" variant="outline" className="h-9" onClick={() => startBatch(splitLines)}>
+                Review separately
+              </Button>
+            </div>
+          )}
 
           {text.trim() ? (
             <>
@@ -574,7 +668,7 @@ function FieldCell({
 }) {
   const id = React.useId();
   return (
-    <div className={`space-y-1 ${wide ? "col-span-2 sm:col-span-3" : ""}`}>
+    <div className={`min-w-0 space-y-1 ${wide ? "col-span-2 sm:col-span-3" : ""}`}>
       <Label htmlFor={id} className="text-xs text-muted-foreground">
         {label}
       </Label>

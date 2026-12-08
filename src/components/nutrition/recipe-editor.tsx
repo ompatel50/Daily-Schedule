@@ -25,7 +25,13 @@ import { computeRecipeNutrition } from "@/lib/logic/recipes";
 import { availableUnits, UNIT_META, type AnyServingUnit } from "@/lib/logic/servings";
 import { cn, formatNumber } from "@/lib/utils";
 import type { FoodProviderId } from "@/lib/logic/food";
-import { deleteRecipe, parsePastedIngredients, saveRecipe, type PastedIngredientMatch } from "@/server/actions/recipes";
+import {
+  deleteRecipe,
+  parsePastedIngredients,
+  readIngredientsWithClaude,
+  saveRecipe,
+  type PastedIngredientMatch,
+} from "@/server/actions/recipes";
 import type { FoodResultView } from "@/server/actions/food-search";
 import type { RecipeDetail } from "@/server/nutrition/plan-queries";
 
@@ -344,12 +350,39 @@ function PasteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (rows: Ro
   const [lines, setLines] = React.useState<PastedIngredientMatch[] | null>(null);
   const [choice, setChoice] = React.useState<Record<number, string>>({});
   const [pending, startTransition] = React.useTransition();
+  const [asking, startAsking] = React.useTransition();
+  const [askedClaude, setAskedClaude] = React.useState(false);
+
+  const unmatchedIndexes = lines ? lines.flatMap((line, index) => (line.candidates.length === 0 ? [index] : [])) : [];
+
+  // Opt-in only, and only the unmatched lines' text: the deterministic
+  // parser has already had its go at every line.
+  const askClaude = () =>
+    startAsking(async () => {
+      if (!lines || unmatchedIndexes.length === 0) return;
+      const result = await readIngredientsWithClaude({ lines: unmatchedIndexes.map((index) => lines[index].raw) });
+      setAskedClaude(true);
+      if (!result.ok) return void toast.error(result.error);
+      const next = [...lines];
+      const picks: Record<number, string> = {};
+      result.data.lines.forEach((line, offset) => {
+        const index = unmatchedIndexes[offset];
+        next[index] = line;
+        picks[index] = line.candidates[0]?.id ?? "";
+      });
+      const found = result.data.lines.filter((line) => line.candidates.length > 0).length;
+      setLines(next);
+      setChoice((current) => ({ ...current, ...picks }));
+      if (found === 0) toast.info("Claude couldn't find matches either — add those with search after.");
+      else toast.success(`Matched ${found} more line${found === 1 ? "" : "s"} — check them before adding.`);
+    });
 
   const parse = () =>
     startTransition(async () => {
       const result = await parsePastedIngredients({ text });
       if (!result.ok) return void toast.error(result.error);
       setLines(result.data.lines);
+      setAskedClaude(false);
       setChoice(
         Object.fromEntries(result.data.lines.map((line, index) => [index, line.candidates[0]?.id ?? ""])),
       );
@@ -445,6 +478,21 @@ function PasteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (rows: Ro
           </ul>
         )}
 
+        {lines !== null && unmatchedIndexes.length > 0 && !askedClaude && (
+          <div className="space-y-2 rounded-lg border border-dashed p-3 text-sm">
+            <p>
+              {unmatchedIndexes.length} line{unmatchedIndexes.length === 1 ? "" : "s"} didn&apos;t match. Claude can
+              tidy {unmatchedIndexes.length === 1 ? "it" : "them"} into searchable names — you still check every match.
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Optional. Only the text of those lines is sent to Anthropic; nothing else from your account.
+            </p>
+            <Button type="button" variant="outline" onClick={askClaude} disabled={asking}>
+              {asking && <Loader2 className="animate-spin" />} Ask Claude
+            </Button>
+          </div>
+        )}
+
         <DialogFooter>
           {lines === null ? (
             <Button onClick={parse} disabled={pending || !text.trim()}>
@@ -455,7 +503,7 @@ function PasteDialog({ onClose, onAdd }: { onClose: () => void; onAdd: (rows: Ro
               Add {matched} ingredient{matched === 1 ? "" : "s"}
             </Button>
           )}
-          <Button variant="outline" onClick={lines === null ? onClose : () => setLines(null)}>
+          <Button variant="outline" onClick={lines === null ? onClose : () => { setLines(null); setAskedClaude(false); }}>
             {lines === null ? "Cancel" : "Back"}
           </Button>
         </DialogFooter>

@@ -326,6 +326,34 @@ export const pastedIngredientsSchema = z.object({
   text: z.string().trim().min(1, "Paste an ingredient list").max(6000, "That list is too long — paste up to 6000 characters"),
 });
 
+// --- plate photos + ingredient fallback (src/lib/logic/plate.ts) -----------
+
+export const plateLogSchema = z.object({
+  scanId: z.string().min(1).max(40),
+  date: dayKey,
+  mealType: z.enum(MEAL_TYPES),
+  items: z
+    .array(
+      z
+        .object({
+          /** The row's original position — keeps its idempotency key stable when rows are removed. */
+          row: z.number().int().min(0).max(99),
+          foodItemId: z.string().min(1).optional(),
+          provider: z.enum(FOOD_PROVIDERS).optional(),
+          externalId: z.string().min(1).max(64).optional(),
+          quantity: z.number().positive("Each item needs an amount").max(10000),
+          unit: z.enum(SERVING_UNITS),
+        })
+        .refine((row) => Boolean(row.foodItemId || row.externalId), { message: "Pick a food for every item" }),
+    )
+    .min(1, "Keep at least one item to log")
+    .max(30, "That's more items than one meal holds"),
+});
+
+export const ingredientFallbackSchema = z.object({
+  lines: z.array(z.string().trim().min(1).max(200)).min(1).max(40, "Ask about up to 40 lines at a time"),
+});
+
 export const plannedMealSchema = z.object({
   date: dayKey,
   mealType: z.enum(MEAL_TYPES),

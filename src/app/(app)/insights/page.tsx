@@ -199,7 +199,7 @@ export default async function InsightsPage() {
 
       {/* min-w-0: grid items default to min-content width, and one wide
           intrinsic child would otherwise prop the column past a phone. */}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
           <SectionCard
             title={`Weekly review · ${review.label}`}

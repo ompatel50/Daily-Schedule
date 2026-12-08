@@ -117,3 +117,26 @@ for (const viewport of VIEWPORTS) {
     });
   });
 }
+
+// A long, unbroken title in a dashboard list once widened its grid column
+// (a track without minmax(0, …) grows to its content's min-content width),
+// so the whole page scrolled sideways. Seeded data never has one; make one.
+test.describe("long titles", () => {
+  test.use({ storageState: STORAGE.alice, viewport: { width: 375, height: 667 } });
+
+  test("a long unbroken planner title never widens the dashboard, Today or the planner", async ({ page }) => {
+    const title = `Overflowcheck${"x".repeat(60)}${Date.now()}`;
+    await page.goto("/?capture=1");
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Capture anything").fill(`${title} 11:58pm`);
+    await dialog.getByRole("button", { name: "Add item" }).click();
+    await expect(page.getByText("Added to your planner").first()).toBeVisible();
+    // The dashboard truncates it; Today and the planner wrap it.
+    for (const path of ["/", "/today", "/planner"]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      const { overflow, offenders } = await overflowReport(page);
+      expect(overflow, `${path}\n${offenders.join("\n")}`).toBeLessThanOrEqual(0);
+    }
+  });
+});

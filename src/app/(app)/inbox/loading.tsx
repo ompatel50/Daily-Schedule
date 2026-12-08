@@ -9,7 +9,7 @@ export default function InboxLoading() {
         <Skeleton className="h-4 w-64" />
       </div>
       <Skeleton className="h-11 w-full" />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-2 lg:col-span-2">
           <Skeleton className="h-14" />
           <Skeleton className="h-14" />

@@ -172,7 +172,7 @@ export default async function NutritionPage({
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <div className="min-w-0 space-y-6 lg:col-span-3">
           <SectionCard title="Log food" icon={Search} accent="text-domain-nutrition">
             <FoodSearch
