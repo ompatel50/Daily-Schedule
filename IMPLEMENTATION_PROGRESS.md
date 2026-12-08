@@ -7684,7 +7684,13 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   on phones (now above it).
 * Runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit 1619;
   the changed e2e specs (plate-voice, capture, mobile-overflow, axe) 34/34
-  after the last UI fix. FULL_RUNS
+  after the last UI fix.
+  Full runs: integration 628/628; e2e 177 passed / 2 skipped. The first full
+  e2e run caught one more overflow: the long-title test's single unbroken
+  word widened Today and the planner (not only the dashboard), so the phone
+  page zoomed out and the caffeine toast's Undo slid off screen. Planner row
+  titles now wrap anywhere, and the regression test checks `/`, `/today` and
+  `/planner`.
 
 ### Known limits
 * Plate estimates are estimates: hidden oil, sauces and portions behind
