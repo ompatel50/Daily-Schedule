@@ -158,7 +158,7 @@ export default async function HealthPage() {
           <Link
             key={link.href}
             href={link.href}
-            className="rounded-lg border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="touch-target rounded-lg border px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {link.label}
           </Link>
@@ -221,7 +221,7 @@ export default async function HealthPage() {
                   action={
                     <Link
                       href={`/health/${group.slug}`}
-                      className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                      className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                     >
                       Open
                     </Link>
@@ -272,7 +272,7 @@ export default async function HealthPage() {
             action={
               <Link
                 href="/health/sleep"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 All nights
               </Link>
@@ -317,7 +317,7 @@ export default async function HealthPage() {
             action={
               <Link
                 href="/health/workouts"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 All workouts
               </Link>
@@ -361,7 +361,7 @@ export default async function HealthPage() {
             action={
               <Link
                 href="/health/trends"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 All trends
               </Link>
@@ -401,7 +401,7 @@ export default async function HealthPage() {
               action={
                 <Link
                   href="/health/vitals"
-                  className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
                 >
                   Open
                 </Link>
@@ -434,7 +434,7 @@ export default async function HealthPage() {
             action={
               <Link
                 href="/health/imports"
-                className="shrink-0 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="touch-target shrink-0 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 History
               </Link>

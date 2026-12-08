@@ -7804,3 +7804,104 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   up to five visits); until then the new pairs simply show fewer days.
 * Correlation ≠ causation, and the card says so; nothing here suggests a
   change in behaviour.
+
+## Phase 6 — the iPhone polish pass
+
+### Audit (what existed)
+Phase 1 had already shipped most of the spec, and it was re-checked here
+rather than rebuilt: the bottom tab bar and "More" drawer; dialogs as bottom
+sheets with a drag handle; `dvh`/`svh` and safe-area padding; the 16px field
+floor (no zoom on focus); the manifest (standalone, 4 shortcuts, maskable
+icons), 20 iOS launch images, the offline page and the one-time install hint;
+skeletons on every top-level route; the global reduced-motion rule.
+
+A 390×844 audit of 34 routes (touch emulation, `.touch-target`'s `::after`
+area counted) found what was still wrong:
+* 43 kinds of control under 44×44 px: tab triggers, the health sub-nav and
+  range picker, the health quick-link chips, "Back to settings" links, the
+  journal mood/energy scale (24 px squares, unnamed for VoiceOver: the
+  digit was the only label), the assistant activity toggle, the dashboard
+  inbox link, and the Nutrition food search (40 px).
+* Back to Inbox always landed at the top: `autoFocus` on the capture field
+  scrolled it into view on arrival, which overrode the router's scroll
+  restoration (Tasks and Nutrition restored correctly). On a phone it also
+  aimed the keyboard at a field nobody tapped.
+* Swipe actions existed only on grocery and meal-plan rows; task rows had
+  none.
+* No pull-to-refresh in the home-screen app. iOS gives a standalone web app
+  no browser refresh, so the only way to refetch was force-quitting.
+* Keyboard hints: the grocery quantity had no `enterKeyHint`, and the
+  rest-timer field (numeric) brought up the full keyboard.
+* At 375 px the Nutrition section tabs truncated to "Recip…" / "Groc…".
+* No hover-only UI apart from the desktop sidebar's decorative label
+  (`.hover-reveal` shows everything on touch). The only `vh` was a desktop
+  `md:max-h-[60vh]`.
+
+### What was added / changed
+* **Tap targets.** `touch-target` (an invisible centred 44×44 hit area on
+  coarse pointers, so nothing grows visually) on tab triggers, health
+  nav/range/chips, settings back-links, inline action links and the
+  assistant toggle. Mood/energy buttons are 40 px squares on phones with the
+  hit-area extension and a wider gap, plus `aria-label` ("Mood 3 of 5: OK")
+  and `aria-pressed`. The food search is 44 px on phones.
+* **Swipe on task rows** (the shared `SwipeRow`): swipe right completes,
+  swipe left moves to Trash. Both use the same actions as the buttons, so
+  both get the same Undo toast (Undo on complete really reopens the task;
+  Undo on delete restores it from Trash). Rows already done can't be swiped.
+  `touch-pan-y` keeps vertical scrolling native, and a direction lock means
+  a scroll never turns into a swipe.
+* **Pull-to-refresh** (`src/lib/pull-to-refresh.ts` for the pure rules,
+  `components/layout/pull-to-refresh.tsx`, mounted once in the shell). Only
+  in the home-screen app on a touch screen, because Safari tabs have their
+  own and must not get two. It starts only at scroll-top with no sheet open
+  (Radix's `data-scroll-locked`), and never from fields, sheets, swipe rows,
+  horizontal scrollers or charts. Finger travel is damped by half, and a
+  release past 64 px calls `router.refresh()`, which refetches server data
+  and loses nothing typed. Listeners are passive, so scrolling is never
+  blocked.
+* **Inbox scroll restoration.** `autoFocus` was replaced by focusing with
+  `preventScroll`, and only on a fine pointer at scroll-top. Desktop still
+  opens ready to type, and phones keep their place.
+* **Keyboards.** The rest timer gets `inputMode="numeric"` and
+  `enterKeyHint="done"`, the grocery quantity `enterKeyHint="done"`, and the
+  food search `enterKeyHint="search"` with `autoComplete="off"`.
+* **375 px.** The Nutrition section tabs drop their icons below 400 px so
+  the labels fit.
+
+### Decisions
+* **Exemptions to 44 px:** calendar heat-map cells (a 7-column month grid;
+  every day is also reachable from the list beside it), planner timeline
+  blocks (their height *is* their duration; tapping the row list works too),
+  and links inside running text. Each is excluded by name in the e2e audit,
+  not by a size threshold.
+* **Hit areas grow, visuals don't.** Desktop density is unchanged, and on a
+  phone the extension overlaps only the gaps around a control.
+* **Pull-to-refresh is a router refresh, not a page reload.** Client state
+  (drafts, open sections) survives.
+* **Landscape phones** (844×390) get the `md` layout: the header with
+  search and no tab bar. Checked for overflow; left as designed.
+
+### Verification
+* Unit: `tests/pull-to-refresh.test.ts` (damping, threshold, start rules,
+  standalone detection). Total: 1636 passing.
+* Integration: 635 passing (no server changes in this phase).
+* e2e, new `tests/e2e/mobile-touch.spec.ts`, with real touch input through
+  CDP:
+  * swipe right completes and Undo reopens; swipe left trashes and Undo
+    restores; a short nudge does nothing;
+  * back to Inbox restores a 300 px scroll, and nothing is focused on
+    arrival;
+  * pull-to-refresh is inert in a Safari tab, refetches in standalone mode,
+    and ignores a short pull;
+  * a 44 px tap-target audit on 8 main screens.
+* Screenshots at 375×667 (light), 390×844 (dark), 430×932 (light) and
+  844×390 (dark) over 10 routes. No horizontal overflow at any size.
+* Typecheck clean. Lint: 0 errors (the 63 warnings were already there).
+
+### Known limits
+* Swipe actions are on tasks, grocery and meal-plan rows. Inbox rows keep
+  their visible buttons, because a capture row has three actions and a
+  swipe would hide two of them.
+* Real iOS behaviour (rubber-band overscroll beside our pull, the keyboard
+  inset, VoiceOver rotor order) can only be confirmed on a device. See the
+  iPhone checklist in the PR.

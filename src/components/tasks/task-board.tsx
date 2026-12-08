@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
+import { SwipeRow } from "@/components/ui/swipe-row";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { projectColorDot } from "@/components/tasks/project-colors";
 import { ProjectDialog, type ProjectDraft } from "@/components/tasks/project-dialog";
@@ -548,7 +549,15 @@ function TaskRow({
   );
 
   return (
-    <div className="rounded-lg border px-3 py-2">
+    <SwipeRow
+      className="border"
+      disabled={checked}
+      // Swiping is a shortcut only: both actions are also the checkbox and
+      // the row menu. Delete is soft — the toast offers Undo from the Trash.
+      leading={{ label: "Complete", icon: CheckCircle2, className: "bg-emerald-600", onTrigger: () => onToggleDone(task.id, "open") }}
+      trailing={{ label: "Delete", icon: Trash2, className: "bg-destructive", onTrigger: onDelete }}
+    >
+    <div className="px-3 py-2">
       <div className="flex items-start gap-3">
         <button
           type="button"
@@ -724,6 +733,7 @@ function TaskRow({
         </DropdownMenu>
       </div>
     </div>
+    </SwipeRow>
   );
 }
 

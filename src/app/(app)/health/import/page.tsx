@@ -133,7 +133,7 @@ export default async function HealthImportPage() {
             action={
               <Link
                 href="/health/imports"
-                className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                className="touch-target text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
               >
                 All
               </Link>

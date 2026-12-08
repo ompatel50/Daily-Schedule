@@ -94,15 +94,17 @@ function Scale({
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <div className="flex gap-1">
+      <div className="flex gap-1.5 md:gap-1">
         {[1, 2, 3, 4, 5].map((level) => (
           <button
             key={level}
             type="button"
             title={MOODS[level - 1]}
+            aria-label={`${label} ${level} of 5: ${MOODS[level - 1]}`}
+            aria-pressed={value === level}
             onClick={() => onChange(value === level ? null : level)}
             className={cn(
-              "h-6 w-6 rounded-md border text-[11px] font-medium transition-colors",
+              "touch-target h-10 w-10 rounded-md border text-sm font-medium transition-colors md:h-6 md:w-6 md:text-[11px]",
               value === level
                 ? "border-primary bg-primary text-primary-foreground"
                 : "hover:bg-accent",

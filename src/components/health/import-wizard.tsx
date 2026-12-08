@@ -209,7 +209,7 @@ export function ImportWizard({
           aria-label="Choose a health export file"
         />
         <a
-          className="text-xs text-muted-foreground underline underline-offset-2"
+          className="touch-target text-xs text-muted-foreground underline underline-offset-2"
           href="/health-template.csv"
           download
         >
