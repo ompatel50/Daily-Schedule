@@ -7768,7 +7768,33 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   `prisma migrate deploy`.
 
 ### Verification
-VERIFY5
+* Unit +13 (`tests/correlation-candidates.test.ts`): every candidate has a
+  reason and valid variables, ids unique; the new variables' null rules
+  (no same-day log, no caffeine logged, pre-version rows → dropped; 9 pm and
+  2 pm lines); each new pair through the real engine on synthetic data (late
+  meals → shorter next-night sleep found as a negative association with the
+  right group sizes and non-causal wording; caffeine-less days keep the pair
+  pending; protein ↔ volume on training days only; planning ahead ↔ tasks);
+  the timing helpers (operational axis, back-fills ignored, untimed caffeine,
+  cap at total, recurring occurrences excluded). Existing fact fixtures
+  extended.
+* Integration +7 (`tests/integration/correlation-timing.test.ts`, real
+  Postgres, America/New_York with a 4:00 reset): last logged minute incl.
+  the after-midnight tail and back-fills; caffeine split / zero / untimed /
+  none; planned-ahead counting (evening-before block and task yes, same-day
+  and generated occurrence no); no cross-user reads; a pre-Phase-5 row reads
+  as no evidence until the Insights read refreshes it; the bounded refresh
+  (newest first, only the reader's rows, terminates). The existing
+  correlation suite now seeds current-version rows.
+* E2E +1 (`tests/e2e/insights.spec.ts`, 390×844 touch): pending pairs show
+  "N of 30 days" and a reason, the fold expands, no sideways scroll.
+* Screenshots looked at: Insights at 390×844 light and 375×667 dark,
+  collapsed and expanded. Fixes from them: the progress bars rendered empty
+  and the card's accent was invisible (the missing `goal` colour), and the
+  pending heading repeated "Not enough data yet" under the empty-state box
+  (now "Still collecting").
+* Runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit 1632;
+  integration 635/635; e2e 178 passed / 2 skipped.
 
 ### Known limits
 * Meal timing reflects logging habits: someone who logs dinner the next
