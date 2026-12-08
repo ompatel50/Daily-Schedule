@@ -1,4 +1,6 @@
 import type { DayKey } from "@/lib/date";
+import { operationalSortMinute } from "@/lib/logic/operational-day";
+import { nowMinuteIn } from "@/lib/logic/schedule";
 import { spanDurationMinutes } from "@/lib/logic/schedule-span";
 import { round, sum } from "@/lib/utils";
 
@@ -37,6 +39,18 @@ import { round, sum } from "@/lib/utils";
  *    analyses must treat an all-zero finance HISTORY as untracked (the
  *    spending-trigger layer checks history-wide activity, not per-day).
  */
+
+/**
+ * The fact-layer version `recomputeDay` stamps on every row. Bump it when a
+ * column is added that old rows can't have: rows below it are recomputed
+ * lazily, in bounded batches, by the reads that need the new columns.
+ *   1 — Phase 5 timing facts (last meal, late caffeine, planned ahead).
+ */
+export const FACTS_VERSION = 1;
+
+/** "Late" for the timing facts, as wall-clock minutes on the operational axis. */
+export const LATE_MEAL_MINUTE = 21 * 60;
+export const LATE_CAFFEINE_MINUTE = 14 * 60;
 
 // --- the typed record ---------------------------------------------------------
 
@@ -98,6 +112,18 @@ export interface DailyFact {
   activeCalories: number | null;
   hydrationMl: number | null;
 
+  // Timing (Phase 5) — null means no timing evidence, never "early"
+  /** Minute (operational axis) the day's last entry was logged on the day. */
+  lastMealMinute: number | null;
+  /** Caffeine total in mg; null when none was logged. */
+  caffeineMg: number | null;
+  /** The part logged at or after 14:00; null when undecidable or none logged. */
+  lateCaffeineMg: number | null;
+  /** Planner blocks + tasks for the day created during the previous day. */
+  plannedAhead: number;
+  /** Rows written before the timing facts existed carry no timing at all. */
+  hasTimingFacts: boolean;
+
   // Day score
   score: number | null;
   scoreApplicable: number;
@@ -152,6 +178,11 @@ export interface DailyFactRowLike {
   hrv: number | null;
   activeCalories: number | null;
   hydrationMl: number | null;
+  lastMealMinute: number | null;
+  caffeineMg: number | null;
+  lateCaffeineMg: number | null;
+  plannedAhead: number;
+  factsVersion: number;
   score: number;
   scoreApplicable: number;
   scoreCompleted: number;
@@ -216,6 +247,14 @@ export function dailyFactFromSummary(row: DailyFactRowLike): DailyFact {
     hrv: row.hrv,
     activeCalories: row.activeCalories,
     hydrationMl: row.hydrationMl,
+
+    // A pre-version row has never measured timing: everything unknown, and
+    // "planned ahead" unknown too rather than a fabricated zero.
+    lastMealMinute: row.factsVersion >= 1 ? row.lastMealMinute : null,
+    caffeineMg: row.factsVersion >= 1 ? row.caffeineMg : null,
+    lateCaffeineMg: row.factsVersion >= 1 ? row.lateCaffeineMg : null,
+    plannedAhead: row.factsVersion >= 1 ? row.plannedAhead : 0,
+    hasTimingFacts: row.factsVersion >= 1,
 
     score: row.scoreApplicable > 0 ? row.score : null,
     scoreApplicable: row.scoreApplicable,
@@ -333,6 +372,87 @@ export function workoutDayFacts(
     );
   }
   return { workoutVolumeKg: round(volume, 1), workoutTypes: types };
+}
+
+// --- timing facts (Phase 5) --------------------------------------------------
+
+/** An instant as a minute on its operational day's axis (1:00 AM → 1500). */
+export function operationalMinuteOf(
+  instant: Date,
+  timezone: string | null | undefined,
+  resetMinute: number,
+): number {
+  return operationalSortMinute(nowMinuteIn(timezone, instant), resetMinute);
+}
+
+/**
+ * The latest moment a food entry was logged DURING the day. Log time is the
+ * only clock the app has for eating (a meal's own `time` is its type's
+ * default, never a measurement), so entries logged outside the day — a
+ * back-fill the next morning — are no evidence and are ignored. Null when
+ * nothing was logged on the day itself. O(entries).
+ */
+export function lastLoggedMinute(
+  loggedAt: Date[],
+  window: { start: Date; end: Date },
+  timezone: string | null | undefined,
+  resetMinute: number,
+): number | null {
+  let latest: number | null = null;
+  for (const instant of loggedAt) {
+    if (instant < window.start || instant >= window.end) continue;
+    const minute = operationalMinuteOf(instant, timezone, resetMinute);
+    if (latest === null || minute > latest) latest = minute;
+  }
+  return latest;
+}
+
+/**
+ * Caffeine logged at or after `LATE_CAFFEINE_MINUTE`. Null when the day has
+ * no caffeine (unknown, not "none late"), and null when some reading has no
+ * time and nothing timed is late — that reading could have been either. The
+ * late amount never exceeds the day's total. O(readings).
+ */
+export function lateCaffeineMgOf(
+  readings: Array<{ mg: number; at: Date | null }>,
+  totalMg: number | null,
+  timezone: string | null | undefined,
+  resetMinute: number,
+): number | null {
+  if (totalMg === null || totalMg <= 0 || readings.length === 0) return null;
+  let late = 0;
+  let untimed = false;
+  for (const reading of readings) {
+    if (!reading.at) {
+      untimed = true;
+      continue;
+    }
+    if (operationalMinuteOf(reading.at, timezone, resetMinute) >= LATE_CAFFEINE_MINUTE) late += reading.mg;
+  }
+  if (late === 0 && untimed) return null;
+  return round(Math.min(late, totalMg), 1);
+}
+
+/**
+ * How many of the day's planner blocks and tasks were created during the
+ * previous operational day — "planned the night before". Materialised
+ * occurrences of a recurring series are not planning (they were generated,
+ * possibly weeks earlier); an edited occurrence (exception) is the user's
+ * own act and counts. O(rows).
+ */
+export function plannedAheadCount(
+  items: Array<{ createdAt: Date; seriesId: string | null; isException: boolean }>,
+  tasks: Array<{ createdAt: Date }>,
+  previousDay: { start: Date; end: Date },
+): number {
+  const inWindow = (instant: Date) => instant >= previousDay.start && instant < previousDay.end;
+  let count = 0;
+  for (const item of items) {
+    if (item.seriesId !== null && !item.isException) continue;
+    if (inWindow(item.createdAt)) count += 1;
+  }
+  for (const task of tasks) if (inWindow(task.createdAt)) count += 1;
+  return count;
 }
 
 // --- internals ----------------------------------------------------------------

@@ -1,74 +1,105 @@
-import { ArrowDownRight, ArrowUpRight, Waypoints } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Hourglass, Waypoints } from "lucide-react";
 import Link from "next/link";
 
 import { SectionCard } from "@/components/shared/section-card";
+import { Progress } from "@/components/ui/progress";
 import {
   CORRELATION_VARIABLES,
   MIN_PAIRED_OBSERVATIONS,
   type CorrelationFinding,
   type CorrelationReport,
+  type PendingPair,
   describeEvidence,
   describeFinding,
+  describePair,
   describeSplit,
 } from "@/lib/logic/correlations";
+
+/** Pending pairs shown before the rest fold away (phones scroll enough). */
+const PENDING_SHOWN = 3;
 
 /**
  * The correlation findings, rendered exactly as the engine's honesty rules
  * demand: correlational sentences with effect size, sample size and window
- * on every finding; links into the underlying data; and an explicit
- * "not enough data yet" state instead of fabricated insight. Suppressed
- * pairs are simply absent — no hedged almost-findings.
+ * on every finding; why each pair is checked at all; links into the
+ * underlying data; and an explicit "not enough data yet" progress row for
+ * every pair still below the floor instead of fabricated insight.
+ * Suppressed pairs are simply absent — no hedged almost-findings.
  */
 export function CorrelationsCard({ report }: { report: CorrelationReport }) {
+  const total = report.tested + report.pending.length;
+  // Closest to the floor first, so "what is still needed" reads concretely.
+  const pending = [...report.pending].sort((a, b) => b.n - a.n || a.id.localeCompare(b.id));
   return (
     <SectionCard
       title="Patterns in your data"
       icon={Waypoints}
       accent="text-domain-goal"
-      description={`Associations across your last ${report.windowDays} days — correlational only, never causal. Shown only when significant after correction across all ${report.tested + report.pending.length} candidate pairs.`}
+      description={`Associations across your last ${report.windowDays} days — correlational only, never causal. Shown only when significant after correction across all ${total} candidate pairs.`}
     >
-      {report.findings.length === 0 ? (
-        <EmptyState report={report} />
-      ) : (
-        <div className="space-y-2">
-          {report.findings.map((finding) => (
-            <FindingRow key={finding.id} finding={finding} windowDays={report.windowDays} />
-          ))}
-          {report.pending.length > 0 && (
-            <p className="px-1 pt-1 text-xs text-muted-foreground">
-              {report.pending.length} more candidate {report.pending.length === 1 ? "pair" : "pairs"}{" "}
-              {report.pending.length === 1 ? "hasn't" : "haven't"} reached {MIN_PAIRED_OBSERVATIONS}{" "}
-              paired days yet.
-            </p>
-          )}
-        </div>
-      )}
+      <div className="space-y-3">
+        {report.findings.length > 0 ? (
+          <ul className="space-y-2" aria-label="Patterns found">
+            {report.findings.map((finding) => (
+              <FindingCard key={finding.id} finding={finding} windowDays={report.windowDays} />
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-lg border border-dashed px-4 py-4 text-sm text-muted-foreground">
+            {report.tested > 0
+              ? `${report.tested} candidate ${report.tested === 1 ? "pair has" : "pairs have"} enough data, but no association is strong enough to clear the significance bar right now — nothing is shown rather than showing weak patterns.`
+              : `Not enough data yet. Each pattern needs ${MIN_PAIRED_OBSERVATIONS} days where both measurements exist; keep logging and this fills in on its own.`}
+          </p>
+        )}
+
+        {pending.length > 0 && (
+          <section aria-labelledby="pending-pairs" className="space-y-2">
+            <h3 id="pending-pairs" className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+              <Hourglass className="h-3.5 w-3.5" aria-hidden />
+              Still collecting · {pending.length} {pending.length === 1 ? "pair" : "pairs"}
+            </h3>
+            <ul className="space-y-2">
+              {pending.slice(0, PENDING_SHOWN).map((pair) => (
+                <PendingRow key={pair.id} pair={pair} />
+              ))}
+            </ul>
+            {pending.length > PENDING_SHOWN && (
+              <details className="group rounded-lg">
+                <summary className="flex min-h-11 cursor-pointer items-center px-1 text-sm font-medium text-primary">
+                  <span className="group-open:hidden">Show {pending.length - PENDING_SHOWN} more</span>
+                  <span className="hidden group-open:inline">Show fewer</span>
+                </summary>
+                <ul className="space-y-2 pt-1">
+                  {pending.slice(PENDING_SHOWN).map((pair) => (
+                    <PendingRow key={pair.id} pair={pair} />
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+        )}
+      </div>
     </SectionCard>
   );
 }
 
-function FindingRow({
-  finding,
-  windowDays,
-}: {
-  finding: CorrelationFinding;
-  windowDays: number;
-}) {
+function FindingCard({ finding, windowDays }: { finding: CorrelationFinding; windowDays: number }) {
   const x = CORRELATION_VARIABLES[finding.x];
   const y = CORRELATION_VARIABLES[finding.y];
   const split = describeSplit(finding);
   return (
-    <div className="rounded-lg border border-l-[3px] border-l-domain-goal/60 px-3 py-2.5">
+    <li className="rounded-lg border border-l-[3px] border-l-domain-goal/60 px-3 py-2.5" data-finding={finding.id}>
       <div className="flex items-start gap-2">
         {finding.direction === "positive" ? (
-          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <ArrowUpRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         ) : (
-          <ArrowDownRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <ArrowDownRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
         )}
-        <div className="min-w-0 space-y-0.5">
-          <p className="text-sm font-medium">{describeFinding(finding)}</p>
-          {split && <p className="text-xs text-muted-foreground">{split}</p>}
-          <p className="text-xs text-muted-foreground">{describeEvidence(finding, windowDays)}</p>
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium [overflow-wrap:anywhere]">{describeFinding(finding)}</p>
+          {split && <p className="text-xs text-foreground/80">{split}</p>}
+          <p className="text-xs text-muted-foreground">Why it&apos;s checked: {finding.reason}</p>
+          <p className="tabular text-xs text-muted-foreground">{describeEvidence(finding, windowDays)}</p>
           <p className="text-xs">
             <span className="text-muted-foreground">Inspect: </span>
             <Link href={x.href} className="underline underline-offset-2 hover:text-foreground">
@@ -81,44 +112,22 @@ function FindingRow({
           </p>
         </div>
       </div>
-    </div>
+    </li>
   );
 }
 
-/** Honest and specific: what exists, what is still needed. */
-function EmptyState({ report }: { report: CorrelationReport }) {
-  // The pairs closest to the observation floor, so "what is still needed"
-  // is concrete rather than a shrug.
-  const nearest = [...report.pending].sort((a, b) => b.n - a.n).slice(0, 4);
+function PendingRow({ pair }: { pair: PendingPair }) {
+  const percent = Math.min(100, Math.round((pair.n / MIN_PAIRED_OBSERVATIONS) * 100));
   return (
-    <div className="rounded-lg border border-dashed px-4 py-5 text-sm text-muted-foreground">
-      {report.tested > 0 ? (
-        <p>
-          {report.tested} candidate {report.tested === 1 ? "pair has" : "pairs have"} enough data,
-          but no association is strong enough to clear the significance bar right now — nothing is
-          shown rather than showing weak patterns.
-        </p>
-      ) : (
-        <p>
-          Not enough data yet. Each pattern needs {MIN_PAIRED_OBSERVATIONS} days where both
-          measurements exist; keep logging and this fills in on its own.
-        </p>
-      )}
-      {nearest.length > 0 && report.tested === 0 && (
-        <ul className="mt-3 space-y-1 text-xs">
-          {nearest.map((pending) => (
-            <li key={pending.id} className="flex items-center justify-between gap-3">
-              <span>
-                {CORRELATION_VARIABLES[pending.x].label} ↔ {CORRELATION_VARIABLES[pending.y].label}
-                {pending.lag > 0 ? " (next day)" : ""}
-              </span>
-              <span className="tabular shrink-0">
-                {pending.n} of {MIN_PAIRED_OBSERVATIONS} days
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <li className="rounded-lg border border-dashed px-3 py-2.5" data-pending={pair.id}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{describePair(pair)}</p>
+        <span className="tabular shrink-0 text-xs text-muted-foreground">
+          {pair.n} of {MIN_PAIRED_OBSERVATIONS} days
+        </span>
+      </div>
+      <Progress value={percent} className="mt-2 h-1.5" indicatorClassName="bg-domain-goal/70" />
+      <p className="mt-1.5 text-xs text-muted-foreground">{pair.reason}</p>
+    </li>
   );
 }

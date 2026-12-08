@@ -1,5 +1,5 @@
 import { type DayKey, shiftDay } from "@/lib/date";
-import type { DailyFact } from "@/lib/logic/daily-facts";
+import { type DailyFact, LATE_MEAL_MINUTE } from "@/lib/logic/daily-facts";
 import { average, round } from "@/lib/utils";
 
 /**
@@ -79,6 +79,7 @@ const points = (value: number) => `${Math.round(value)}`;
 const kg = (value: number) => `${round(value, 0)} kg`;
 const ml = (value: number) => `${Math.round(value)} ml`;
 const bpm = (value: number) => `${round(value, 1)} bpm`;
+const grams = (value: number) => `${Math.round(value)} g`;
 
 /**
  * Every variable the candidate pairs may reference. Null from `extract`
@@ -187,6 +188,50 @@ export const CORRELATION_VARIABLES = {
     format: bpm,
     extract: (fact) => fact.restingHr,
   },
+  // --- Phase 5 (feature 12) ---------------------------------------------------
+  lateMeal: {
+    key: "lateMeal",
+    label: "a last meal after 9 pm",
+    href: "/nutrition",
+    kind: "binary",
+    groups: { high: "late-meal", low: "earlier-meal" },
+    format: count,
+    // Timed by when the last entry was LOGGED on the day; no same-day log =
+    // no timing evidence, so the day drops out (daily-facts.ts).
+    extract: (fact) =>
+      fact.lastMealMinute === null ? null : fact.lastMealMinute >= LATE_MEAL_MINUTE ? 1 : 0,
+  },
+  lateCaffeine: {
+    key: "lateCaffeine",
+    label: "caffeine after 2 pm",
+    href: "/nutrition",
+    kind: "binary",
+    groups: { high: "late-caffeine", low: "earlier-caffeine" },
+    format: count,
+    // Only days with caffeine logged are measured: a day with none logged
+    // could be "none" or "not tracked", and the app can't tell which.
+    extract: (fact) => (fact.lateCaffeineMg === null ? null : fact.lateCaffeineMg > 0 ? 1 : 0),
+  },
+  protein: {
+    key: "protein",
+    label: "protein",
+    href: "/nutrition",
+    kind: "continuous",
+    format: grams,
+    // Null on days with nothing logged (daily-facts.ts) — never 0 g.
+    extract: (fact) => fact.protein,
+  },
+  plannedAhead: {
+    key: "plannedAhead",
+    label: "planning the night before",
+    href: "/planner",
+    kind: "binary",
+    groups: { high: "planned-ahead", low: "not-planned-ahead" },
+    format: count,
+    // A count: zero is a real "nothing planned the evening before" — except
+    // on rows written before the timing facts existed, which never measured it.
+    extract: (fact) => (fact.hasTimingFacts ? (fact.plannedAhead > 0 ? 1 : 0) : null),
+  },
 } as const satisfies Record<string, CorrelationVariable>;
 
 export type CorrelationVariableKey = keyof typeof CORRELATION_VARIABLES;
@@ -199,6 +244,8 @@ export interface CorrelationCandidate {
   y: CorrelationVariableKey;
   /** Days of lag on x: 1 = yesterday's x against today's y. */
   lag?: number;
+  /** Why this pair is worth a comparison — shown with the result. */
+  reason: string;
 }
 
 /**
@@ -210,23 +257,118 @@ export interface CorrelationCandidate {
 export const CORRELATION_CANDIDATES: readonly CorrelationCandidate[] = [
   // Sleep is credited to the morning it ends, so same-day pairs read
   // "last night's sleep vs today".
-  { id: "sleep-score", x: "sleepHours", y: "score" },
-  { id: "sleep-volume", x: "sleepHours", y: "workoutVolume" },
-  { id: "sleep-habits", x: "sleepHours", y: "habitRate" },
+  {
+    id: "sleep-score",
+    x: "sleepHours",
+    y: "score",
+    reason: "Short nights are a common reason a whole day goes sideways.",
+  },
+  {
+    id: "sleep-volume",
+    x: "sleepHours",
+    y: "workoutVolume",
+    reason: "How much you can lift often tracks how rested you are.",
+  },
+  {
+    id: "sleep-habits",
+    x: "sleepHours",
+    y: "habitRate",
+    reason: "Habits tend to slip first on a tired day.",
+  },
   // Does training move the rest of the day?
-  { id: "training-habits", x: "trainingDay", y: "habitRate" },
-  { id: "training-score", x: "trainingDay", y: "score" },
+  {
+    id: "training-habits",
+    x: "trainingDay",
+    y: "habitRate",
+    reason: "Training days may carry the rest of a routine with them.",
+  },
+  {
+    id: "training-score",
+    x: "trainingDay",
+    y: "score",
+    reason: "A workout can set the tone for the day — or crowd it.",
+  },
   // Planner load vs what actually got done.
-  { id: "load-tasks", x: "plannedMinutes", y: "tasksCompleted" },
-  { id: "load-score", x: "plannedMinutes", y: "score" },
+  {
+    id: "load-tasks",
+    x: "plannedMinutes",
+    y: "tasksCompleted",
+    reason: "A fuller planner can mean more done, or less room for tasks.",
+  },
+  {
+    id: "load-score",
+    x: "plannedMinutes",
+    y: "score",
+    reason: "Whether busy days are good days for you is worth knowing.",
+  },
   // Nutrition adherence vs the energy proxies the fact layer carries.
-  { id: "adherence-steps", x: "targetAdherence", y: "steps" },
-  { id: "adherence-active", x: "targetAdherence", y: "activeCalories" },
-  { id: "hydration-score", x: "hydration", y: "score" },
+  {
+    id: "adherence-steps",
+    x: "targetAdherence",
+    y: "steps",
+    reason: "Eating to plan and moving more often go together.",
+  },
+  {
+    id: "adherence-active",
+    x: "targetAdherence",
+    y: "activeCalories",
+    reason: "Fuel and activity tend to rise and fall together.",
+  },
+  {
+    id: "hydration-score",
+    x: "hydration",
+    y: "score",
+    reason: "Even mild dehydration is linked to lower focus and energy.",
+  },
   // Next-morning effects: yesterday's activity vs tonight's recovery.
-  { id: "steps-sleep-next", x: "steps", y: "sleepHours", lag: 1 },
-  { id: "training-sleep-next", x: "trainingDay", y: "sleepHours", lag: 1 },
-  { id: "training-rhr-next", x: "trainingDay", y: "restingHr", lag: 1 },
+  {
+    id: "steps-sleep-next",
+    x: "steps",
+    y: "sleepHours",
+    lag: 1,
+    reason: "Active days are often followed by longer sleep.",
+  },
+  {
+    id: "training-sleep-next",
+    x: "trainingDay",
+    y: "sleepHours",
+    lag: 1,
+    reason: "Training can deepen — or disturb — the night after.",
+  },
+  {
+    id: "training-rhr-next",
+    x: "trainingDay",
+    y: "restingHr",
+    lag: 1,
+    reason: "A raised resting heart rate the next morning can signal load.",
+  },
+  // --- Phase 5 (feature 12) ---------------------------------------------------
+  {
+    id: "late-meal-sleep-next",
+    x: "lateMeal",
+    y: "sleepHours",
+    lag: 1,
+    reason: "Eating close to bedtime is often linked to shorter or lighter sleep.",
+  },
+  {
+    id: "late-caffeine-sleep-next",
+    x: "lateCaffeine",
+    y: "sleepHours",
+    lag: 1,
+    reason: "Caffeine lingers for hours; an afternoon cup can reach into the night.",
+  },
+  {
+    id: "protein-volume",
+    x: "protein",
+    y: "workoutVolume",
+    reason: "Protein supports training; heavier days may also pull more food.",
+  },
+  {
+    id: "plan-ahead-tasks",
+    x: "plannedAhead",
+    y: "tasksCompleted",
+    reason: "Deciding the day the evening before can make it easier to start.",
+  },
 ];
 
 // --- results ------------------------------------------------------------------
@@ -256,6 +398,7 @@ export type CorrelationSplit =
 
 export interface CorrelationFinding {
   id: string;
+  reason: string;
   x: CorrelationVariableKey;
   y: CorrelationVariableKey;
   lag: number;
@@ -272,6 +415,7 @@ export interface CorrelationFinding {
 
 export interface PendingPair {
   id: string;
+  reason: string;
   x: CorrelationVariableKey;
   y: CorrelationVariableKey;
   lag: number;
@@ -329,6 +473,7 @@ export function computeCorrelations(
     if (xs.length < MIN_PAIRED_OBSERVATIONS) {
       pending.push({
         id: candidate.id,
+        reason: candidate.reason,
         x: candidate.x,
         y: candidate.y,
         lag,
@@ -359,6 +504,7 @@ export function computeCorrelations(
     const xVariable = CORRELATION_VARIABLES[candidate.x];
     findings.push({
       id: candidate.id,
+      reason: candidate.reason,
       x: candidate.x,
       y: candidate.y,
       lag: candidate.lag ?? 0,
@@ -629,6 +775,13 @@ export function describeSplit(finding: CorrelationFinding): string | null {
 export function describeEvidence(finding: CorrelationFinding, windowDays: number): string {
   const sign = finding.rho >= 0 ? "+" : "−";
   return `ρ = ${sign}${Math.abs(finding.rho).toFixed(2)} (${finding.strength}) · ${finding.n} paired days · last ${windowDays} days`;
+}
+
+/** A pair's name for lists: "A last meal after 9 pm · sleep the next day". */
+export function describePair(pair: { x: CorrelationVariableKey; y: CorrelationVariableKey; lag: number }): string {
+  const x = CORRELATION_VARIABLES[pair.x];
+  const y = CORRELATION_VARIABLES[pair.y];
+  return `${capitalize(x.label)} · ${y.label}${pair.lag > 0 ? " the next day" : ""}`;
 }
 
 function capitalize(text: string): string {

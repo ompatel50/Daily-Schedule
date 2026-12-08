@@ -13,7 +13,7 @@ import { type ScheduleSettings, getStatusForDate } from "@/lib/logic/schedule";
 import { type SpendingReport, computeSpendingReport } from "@/lib/logic/spending";
 import { getHabitViews } from "@/server/habits";
 import { loadSchedules, toSchedulable } from "@/server/schedule";
-import { getDailyFacts, getSummaries } from "@/server/summaries";
+import { getDailyFacts, getSummaries, refreshStaleSummaries } from "@/server/summaries";
 
 /**
  * The weekly review.
@@ -80,6 +80,9 @@ export async function getCorrelationReport(
   today: DayKey,
 ): Promise<CorrelationReport> {
   const from = shiftDay(today, -(CORRELATION_WINDOW_DAYS - 1));
+  // Rows from before the timing facts carry none; bring a bounded batch up
+  // to date first (never fatal — the report just reads what is there).
+  await refreshStaleSummaries(userId, from, today).catch(() => 0);
   const facts = await getDailyFacts(userId, from, today);
   return computeCorrelations(facts, { from, to: today });
 }
