@@ -4,11 +4,10 @@ import { revalidatePath } from "next/cache";
 
 import { getCurrentUser, prisma } from "@/lib/db";
 import { MEAL_TYPE_META, type MealType } from "@/lib/enums";
-import { CORE_NUTRIENTS, parseExtraNutrients, type FoodProviderId } from "@/lib/logic/food";
+import { CORE_NUTRIENTS, type FoodProviderId } from "@/lib/logic/food";
 import { CAPTURE_SOURCE_LABELS } from "@/lib/logic/label-scan";
 import { nutrientSnapshotFor } from "@/lib/logic/nutrition";
 import { planTemplateApplication, templateSourceKey, type TemplateApplyMode } from "@/lib/logic/planner";
-import { parseServingSpec } from "@/lib/logic/servings";
 import { copyIdempotencyKey } from "@/lib/logic/meal-suggestions";
 import {
   copyMealSchema,
@@ -23,35 +22,10 @@ import {
   type ActionResult,
 } from "@/lib/validation";
 import { materializeFood } from "@/server/food";
+import { toFoodLike } from "@/server/nutrition/food-like";
 import { dispatchAutomationEvent, mealContext } from "@/server/automation";
 import { recomputeDay } from "@/server/summaries";
 import { trashStamp } from "@/lib/soft-delete";
-
-/** A Prisma food row in the shape the nutrition maths expects. */
-function toFoodLike(food: {
-  name: string;
-  basis: string;
-  servingSize: number;
-  servingUnit: string;
-  servingLabel: string | null;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  sugar: number;
-  sodium: number;
-  extraNutrients: string | null;
-  servingOptions: string | null;
-}) {
-  const spec = parseServingSpec(food.servingOptions);
-  return {
-    ...food,
-    gramsPerMl: spec.gramsPerMl,
-    servingOptions: spec.options,
-    extraNutrients: parseExtraNutrients(food.extraNutrients),
-  };
-}
 
 /**
  * The columns a `MealEntry` freezes. Written on every path that creates or
@@ -443,6 +417,12 @@ export async function saveFoodItem(input: unknown): Promise<ActionResult<{ id: s
   const user = await getCurrentUser();
   const { id, extraNutrients, favorite, notes, ...rest } = parsed.data;
 
+  // A recipe's food is derived from its ingredients; editing it here would
+  // make the two disagree. The recipe editor is the one place to change it.
+  if (id && (await prisma.recipe.count({ where: { foodItemId: id, userId: user.id } })) > 0) {
+    return fail("This is a recipe — edit it from Recipes");
+  }
+
   const data = {
     ...rest,
     brand: rest.brand ?? null,
@@ -497,6 +477,9 @@ export async function saveFoodItem(input: unknown): Promise<ActionResult<{ id: s
  */
 export async function deleteFoodItem(id: string): Promise<ActionResult<null>> {
   const user = await getCurrentUser();
+  if ((await prisma.recipe.count({ where: { foodItemId: id, userId: user.id } })) > 0) {
+    return fail("This is a recipe — delete it from Recipes");
+  }
   // Count only the user's own entries: another account's usage of a shared
   // food is neither their business nor a veto on deleting their custom copy.
   // A logged entry keeps its food forever (MealEntry → FoodItem is Restrict),

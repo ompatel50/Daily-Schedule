@@ -853,6 +853,8 @@ export async function searchEverything(query: string, limit = 8): Promise<Search
     healthRecords,
     meals,
     reminders,
+    recipes,
+    groceryLists,
   ] = await Promise.all([
       prisma.scheduleItem.findMany({
         where: { userId: user.id, title: { contains: term, mode: "insensitive" } },
@@ -865,7 +867,12 @@ export async function searchEverything(query: string, limit = 8): Promise<Search
         take: limit,
       }),
       prisma.foodItem.findMany({
-        where: { OR: [{ userId: null }, { userId: user.id }], searchKey: { contains: term.toLowerCase() } },
+        where: {
+          OR: [{ userId: null }, { userId: user.id }],
+          searchKey: { contains: term.toLowerCase() },
+          // A recipe's food is found under Recipes, which opens the editor.
+          AND: [{ OR: [{ captureSource: null }, { captureSource: { not: "recipe" } }] }],
+        },
         take: limit,
       }),
       prisma.habit.findMany({
@@ -1027,6 +1034,24 @@ export async function searchEverything(query: string, limit = 8): Promise<Search
           scheduleItem: { select: { date: true, deletedAt: true } },
         },
       }),
+      prisma.recipe.findMany({
+        where: { userId: user.id, searchKey: { contains: term.toLowerCase() } },
+        orderBy: { updatedAt: "desc" },
+        take: limit,
+        select: { id: true, name: true, servings: true },
+      }),
+      prisma.groceryList.findMany({
+        where: {
+          userId: user.id,
+          OR: [
+            { name: { contains: term, mode: "insensitive" } },
+            { items: { some: { name: { contains: term, mode: "insensitive" } } } },
+          ],
+        },
+        orderBy: { fromDate: "desc" },
+        take: limit,
+        select: { id: true, name: true, fromDate: true, _count: { select: { items: true } } },
+      }),
     ]);
 
   return {
@@ -1039,6 +1064,13 @@ export async function searchEverything(query: string, limit = 8): Promise<Search
     routines,
     workoutTemplates,
     mealTemplates,
+    recipes,
+    groceryLists: groceryLists.map((list) => ({
+      id: list.id,
+      name: list.name,
+      fromDate: list.fromDate,
+      itemCount: list._count.items,
+    })),
     tasks,
     projects,
     inboxItems,

@@ -16,6 +16,7 @@ import { macroSplit, totalMacros } from "@/lib/logic/nutrition";
 import { availableUnits } from "@/lib/logic/servings";
 import { average, formatNumber, pct } from "@/lib/utils";
 import { TargetsCard } from "@/components/nutrition/targets-card";
+import { NutritionSubnav } from "@/components/nutrition/nutrition-subnav";
 import { MealHelpersCard, RemainingMacrosCard } from "@/components/nutrition/meal-helpers-card";
 import { QuickTapCard } from "@/components/nutrition/quick-tap-card";
 import { getMealHelpers, getQuickTapDay } from "@/server/nutrition/meal-helpers";
@@ -130,6 +131,7 @@ export default async function NutritionPage({
           </div>
         }
       />
+      <NutritionSubnav active="log" />
 
       <div className="stat-grid mb-6">
         <StatCard

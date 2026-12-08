@@ -207,6 +207,23 @@ The planner **shapes** the schedule; Today **runs** it and the dashboard
   the existing `hydration_ml` / `caffeine_mg` health metrics (no separate water table), so the
   hydration target, day facts and Insights see them. Undo takes back the last tap; caffeine after a
   cutoff you choose (2 pm by default) gets a short factual note.
+* **Recipes** (`/nutrition/recipes`) — add ingredients by search, barcode or by pasting a list
+  ("200 g rice", "1½ cups milk", "2 onions"; read by a deterministic parser, and every match is
+  shown for review before anything is added). Set servings and, optionally, the cooked weight: a
+  recipe is saved as one of your foods, so it is searchable and loggable by the serving — or by the
+  gram once the cooked weight is known. Editing a recipe applies from then on; days already logged
+  keep what they said. Deleting goes to the Trash (the recipe and its food come back together).
+* **Meal plan** (`/nutrition/plan`) — plan foods, recipes or saved meals on any day of the week.
+  Planned meals never count toward a day; **Eaten** logs it through the normal food log, once
+  (a double tap or a retry logs it a single time). Skip, or remove with Undo.
+* **Grocery list** (`/nutrition/grocery`, also the "Grocery list" home-screen shortcut) — made
+  from the plan for up to 31 days: recipes are split into their ingredients scaled to the servings
+  planned, amounts are added up per food (grams with grams, millilitres with millilitres; a count
+  never gets a made-up weight) and sorted by aisle. Tick off, swipe for "already have it", add your
+  own items, or scan a product's barcode to tick its line. "Update" re-reads the plan and keeps
+  what you ticked (a line whose amount grew is un-ticked). Works offline once opened: ticks are
+  kept on the phone and sent when the connection returns (latest change wins). Lists are
+  searchable, go to the Trash, and are in the backup with recipes and the plan.
 
 #### Setting up online food search
 

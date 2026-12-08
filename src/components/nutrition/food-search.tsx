@@ -460,7 +460,7 @@ function newIdempotencyKey(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-function LogFoodDialog({
+export function LogFoodDialog({
   food,
   date,
   defaultMealType,

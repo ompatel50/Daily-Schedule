@@ -77,6 +77,11 @@ export async function exportBackup(): Promise<ActionResult<BackupFile>> {
     documents,
     seedBatches,
     seedRecords,
+    recipes,
+    recipeIngredients,
+    plannedMeals,
+    groceryLists,
+    groceryItems,
   ] = await Promise.all([
     prisma.scheduleItem.findMany({ where: { userId: user.id } }),
     prisma.scheduleItemTag.findMany({ where: { scheduleItem: { userId: user.id } } }),
@@ -97,6 +102,8 @@ export async function exportBackup(): Promise<ActionResult<BackupFile>> {
             OR: [
               { entries: { some: { meal: { userId: user.id } } } },
               { templateRows: { some: { template: { userId: user.id } } } },
+              { recipeUses: { some: { recipe: { userId: user.id } } } },
+              { plannedMeals: { some: { userId: user.id } } },
               ...(favoriteFoodIds.length ? [{ id: { in: favoriteFoodIds } }] : []),
             ],
           },
@@ -145,6 +152,11 @@ export async function exportBackup(): Promise<ActionResult<BackupFile>> {
     prisma.lifeDocument.findMany({ where: { userId: user.id } }),
     prisma.seedBatch.findMany({ where: { userId: user.id } }),
     prisma.seedRecord.findMany({ where: { batch: { userId: user.id } } }),
+    prisma.recipe.findMany({ where: { userId: user.id } }),
+    prisma.recipeIngredient.findMany({ where: { recipe: { userId: user.id } } }),
+    prisma.plannedMeal.findMany({ where: { userId: user.id } }),
+    prisma.groceryList.findMany({ where: { userId: user.id } }),
+    prisma.groceryItem.findMany({ where: { list: { userId: user.id } } }),
   ]);
 
   // Profile/settings only — never authentication material. A backup lands in
@@ -186,6 +198,11 @@ export async function exportBackup(): Promise<ActionResult<BackupFile>> {
     mealEntries,
     mealTemplates,
     mealTemplateItems,
+    recipes,
+    recipeIngredients,
+    plannedMeals,
+    groceryLists,
+    groceryItems,
     workouts,
     workoutSets,
     workoutTemplates,

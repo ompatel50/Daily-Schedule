@@ -71,6 +71,11 @@ for (const route of [
   "/review",
   "/settings/data",
   "/settings/trash",
+  "/nutrition",
+  "/nutrition/recipes",
+  "/nutrition/recipes/new",
+  "/nutrition/plan",
+  "/nutrition/grocery",
 ]) {
   test(`${route} has no serious axe violations at phone width`, async ({ page }) => {
     await page.goto(route);

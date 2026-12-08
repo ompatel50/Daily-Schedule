@@ -7425,16 +7425,148 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   card listed every meal's suggestions (now one meal at a time), and the fit
   helper suggested doubled portions early in the day (now never scales up).
 * Full runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit
-  1555; integration 601/601; e2e 165 passed / 2 skipped. The first full e2e
+  1554; integration 601/601; e2e 165 passed / 2 skipped. The first full e2e
   run caught three regressions, fixed before this was final: the meal picker's
   scroll row forced 357px of width into the page grid at 320px (now wraps; page
   columns are `min-w-0`), the fit reason's orange text failed axe contrast
   (2.78:1), and the toast Undo was clicked mid-animation in the new spec.
 
 ### Known limits
-* Recipes are recognised as fit candidates once Phase 3 adds them
-  (`captureSource = "recipe"`).
+* Recipes are recognised as fit candidates (`captureSource = "recipe"`) —
+  live since Phase 3.
 * Suggestions need at least two logs of a food; a brand-new account sees the
   empty states until then.
 * Late caffeine is judged only for rows with a time (taps, or manual entries
   logged with a time); imported daily totals count toward the total only.
+
+## Phase 3 — Recipes, meal plan and grocery list (features 2 and 11)
+
+### Audit (what existed)
+* Foods: `FoodItem` with a nutrient basis (`per_100g` / `per_serving` / …),
+  `nutrientSnapshotFor`, `toGrams`, `availableUnits`; `materializeFood`
+  resolves a picked search result (own, bundled, or provider result cached on
+  use) for one user. `logFood` is the one path that writes entries.
+* Meal templates (`MealTemplate` + items) and the Trash (soft delete with
+  purge guards, link-aware restore) were reused, not duplicated.
+* Phase 1 had already put `/nutrition/recipes`, `/nutrition/plan` and
+  `/nutrition/grocery` in the overflow sweep, the grocery shortcut in the
+  manifest, and the offline page's grocery reader (public/offline.js).
+
+### What was added
+* **`src/lib/logic/recipes.ts`** (pure): `computeRecipeNutrition` (totals,
+  per serving, extras, grams per serving from the cooked weight; lists any
+  ingredient whose unit can't be converted rather than guessing),
+  `recipeFoodColumns` (a recipe's food is `per_serving`; with a cooked weight
+  the serving is "N g" so the food is loggable by the gram), and the
+  deterministic ingredient parser: unicode and mixed fractions, ranges
+  (midpoint), decimal commas, number words, "half a", glued units ("200g"),
+  trailing amounts ("rice 200 g"), T vs t, bullets / numbering / headings,
+  and "name only" lines.
+* **`src/lib/logic/grocery.ts`** (pure): `aggregateGrocery` merges per food
+  and unit family — mass and anything honestly convertible to grams → grams,
+  volume → ml, counts stay counts (a food in grams AND pieces with no piece
+  weight stays two lines); aisles from the food category; `carryOverState`
+  (keeps ticks by merge key, un-ticks a line whose amount grew);
+  `resolveOps` (offline ops, last write wins per item and field, ops older
+  than the server's last change dropped, foreign/unknown items dropped);
+  `barcodeMatches` (UPC-A ↔ EAN-13).
+* **Server actions**: `recipes.ts` (`saveRecipe` writes the recipe and its
+  backing FoodItem in one transaction; ingredients resolved through
+  `materializeFood`, so only the user's own, bundled or provider foods can be
+  used; a recipe cannot contain itself; `deleteRecipe` trashes both with one
+  stamp; `parsePastedIngredients` parses and matches up to three candidates
+  per line — the user's own first — and saves nothing). `meal-plan.ts`
+  (add / from saved meal / update / skip / delete with an Undo snapshot /
+  `markPlannedMealEaten` → `logFood` with key `plan:<id>`). `grocery.ts`
+  (generate for a range or regenerate in place; manual items; one
+  `applyGroceryOps` path for online taps and offline replay, rate-limited;
+  `checkOffByBarcode`; delete to Trash). Recipe expansion and food loading
+  live in `src/server/nutrition/grocery-sources.ts` (server-only: it takes a
+  user id, so it is not an action).
+* `saveFoodItem` / `deleteFoodItem` refuse a recipe's food ("edit it from
+  Recipes") so the two can never disagree.
+* **Offline**: `src/lib/grocery-offline.ts` writes the snapshot public/
+  offline.js renders and owns the shared outbox format; the grocery page
+  overlays queued ticks, flushes on `online`, and clears only what was sent.
+* **UI**: a segmented Log / Recipes / Plan / Grocery bar on all four pages;
+  `FoodPicker` (search + barcode, no logging); the recipe editor with a live
+  per-serving bar, unit pickers limited to units the food can take, and a
+  paste → review sheet; the week plan with day cards, Eaten / Skip / Remove
+  (swipe right = eaten, left = remove, all also buttons) and "Grocery list for
+  this week"; the grocery list with 48px tick rows, swipe right = got it,
+  left = already have it, a scan-to-tick sheet, manual items, an "Already at
+  home" fold. `SwipeRow` is the new shared swipe-action primitive (horizontal
+  only after the gesture is clearly sideways; vertical scroll wins).
+* **Search**: new "Recipes" (name and ingredient names; opens the editor) and
+  "Grocery lists" (list name or any item) groups; a recipe's food is no longer
+  listed under Foods as a duplicate.
+* **Trash**: Recipe and GroceryList are soft-deletable; restoring a recipe
+  restores its food with the same stamp; purging takes the food along unless
+  something still uses it (a logged entry keeps both in the Trash); recipe
+  foods are not listed as separate Trash rows.
+* **Backup**: recipes, ingredients, planned meals, grocery lists and items are
+  exported and restored (ids remapped, the recipe's food always the importing
+  user's own row; shared foods used by ingredients or plans are exported).
+
+### Schema
+* `20261207230000_recipes_meal_plan_grocery`: new tables `Recipe`,
+  `RecipeIngredient`, `PlannedMeal`, `GroceryList`, `GroceryItem`. Additive.
+  Ingredient → food is `Restrict` (like `MealEntry`); `Recipe.foodItemId` is
+  unique and `Restrict`; `GroceryItem` is unique on `(listId, key)`.
+
+### Decisions
+* A recipe IS a food. Logging, planning, search, favourites and the macro-fit
+  helper all work on it without a second code path, and a past entry is a
+  snapshot, so an edited recipe cannot rewrite history.
+* Planned meals are hard-deleted with an Undo toast, not trashed: a plan row
+  is cheap to recreate and the Trash would fill with them.
+* Planned *and* eaten meals in the range go on the list (skipped ones don't),
+  so ticking a meal eaten mid-week doesn't make its lines vanish.
+* The opt-in Claude fallback for pasted ingredient lists moves to Phase 4,
+  where it will share the photo feature's Anthropic helper (one place for the
+  key, model env var, zod validation, retry-once, rate limit). Unmatched
+  lines are shown and skipped until then.
+
+### Verification
+* Unit +38 (`tests/recipes-grocery.test.ts`): recipe totals / per serving /
+  cooked-weight servings / unconvertible units; the ingredient parser
+  (fractions, ranges, glued and trailing units, headings, name-only lines);
+  grocery merge by unit family, formatting, aisles, scaling, carry-over of
+  ticks, last-write-wins ops, barcode matching; the offline outbox (format
+  shared with public/offline.js, corrupt storage ignored, overlay). Search
+  unit test extended for the two new groups.
+* Integration +20 (`tests/integration/recipes-plan-grocery.test.ts`): recipe
+  as a food, logged by serving and by gram; serving-only without a cooked
+  weight; an edit never changes a logged entry; self-inclusion and the food
+  editor refused; privacy (another user's ingredients, recipe, search);
+  search under Recipes not Foods; Trash restore and purge together; a logged
+  recipe stays in the Trash; paste parsing matches only the user's foods and
+  saves nothing; planned never counts, Eaten logs once (day summary updated);
+  skip / delete / Undo; plan from a saved meal; plan privacy; grocery
+  expansion, scaling, merging, skipped excluded, aisles; regenerate keeps
+  ticks, un-ticks a grown line, keeps manual items, reuses the list; offline
+  ops last-write-wins, stale and foreign ops dropped, every grocery action
+  refused for another user; barcode check-off; list search, Trash, restore;
+  range validation; backup round trip into another account.
+* E2E +2 (`tests/e2e/recipes-plan-grocery.spec.ts`, 390×844 touch): paste a
+  list → review → live totals → save; plan the recipe; grocery list for the
+  week; tick online; tick while offline (queued, "waiting to sync"), synced
+  on reconnect and kept after reload; scan-to-tick by barcode; 16px fields,
+  no sideways scroll; empty states. The four nutrition pages and the recipe
+  editor joined the axe sweep (no serious/critical violations).
+* Screenshots looked at: Recipes, the recipe editor, Plan and Grocery at
+  390×844 light/dark and 375×667. One fix came from them: the editor's sticky
+  totals bar took three rows at 375px; now two short lines beside the buttons.
+  A second came from the e2e run: a pasted bare count ("2 grain") of a food
+  measured in servings dropped the number; now it becomes 2 servings.
+* Full runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit
+  1592; integration 621/621; e2e 167 passed / 2 skipped, then the changed
+  specs again after the last UI fix (overflow sweep, axe, the new spec).
+
+### Known limits
+* Pasted lines with no match are skipped (shown, not guessed); the opt-in
+  Claude fallback arrives in Phase 4.
+* Barcode check-off works for lines whose food has a barcode (scanned or
+  provider foods); generic foods have none.
+* Planned meals are listed for one week at a time; the grocery range can be
+  up to 31 days.
