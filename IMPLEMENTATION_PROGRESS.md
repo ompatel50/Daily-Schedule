@@ -7570,3 +7570,126 @@ Baseline at the start (from `main` @ 5831ec2): typecheck clean; lint 0 errors /
   provider foods); generic foods have none.
 * Planned meals are listed for one week at a time; the grocery range can be
   up to 31 days.
+
+## Phase 4 — Snap a plate, voice capture, the recipe-paste fallback (features 1, 7 and the rest of 2)
+
+### Audit (what existed)
+* Label photos (`src/server/nutrition/label-extract.ts`, `label-scans.ts`,
+  `/api/nutrition/extract`) were the one hosted-model path: server-only
+  `ANTHROPIC_API_KEY`, model from `NUTRITION_EXTRACT_MODEL`, zod-validated
+  structured output, retry once, partial salvage, byte-sniffed and capped
+  uploads, per-user minute/day limits, a review sheet, `FoodLabelScan` with a
+  ~1024px record copy swept when never saved. Phase 4 reuses that shape.
+* Quick capture (`parseCapture` → one draft → confirm) handled one line at a
+  time; Permissions-Policy blocked the microphone (`microphone=()`).
+* The manifest's "Add by scan" shortcut (`/nutrition?add=scan`) had no
+  handler — it just opened Nutrition.
+* Recipe paste (Phase 3) showed unmatched lines and skipped them.
+
+### What was added
+* **Shared runner** `src/server/nutrition/claude-runner.ts`: `runStructured`
+  — `betaZodOutputFormat` structured output, effort low, refusal fallbacks
+  only on models that support them (`FALLBACK_CAPABLE`, now exported),
+  retry once on invalid JSON or a retryable outage, never on rate limit /
+  refusal / bad request; provider text is never echoed; returns the best
+  salvage as `partial`.
+* **Feature 1 — Snap a plate.** `src/lib/logic/plate.ts` (pure: schema,
+  salvage, unit aliases, drafts that prefer the model's unit, then its gram
+  estimate, then "1 serving" flagged *Portion not estimated*; impossible
+  numbers dropped; at most 12 rows; confidence labels Likely / Rough estimate
+  / Unsure). `plate-extract.ts` (`NUTRITION_PLATE_MODEL`, else
+  `NUTRITION_EXTRACT_MODEL`; the prompt says null over a typical value).
+  `plate-scans.ts` (upload: one photo + optional second angle + record copy,
+  same caps as labels; `MealPhotoScan` row; each item matched against the
+  user's own and bundled foods only — up to three candidates). Route
+  `POST /api/nutrition/plate` (auth → size → 6/min and 40/day → parse →
+  read; 429/503/502 with calm messages) and `GET
+  /api/nutrition/plate-photo/[id]` (owner only). Action `logPlateItems`:
+  every reviewed row goes through `logFood` with key `plate:<scan>:<row>`, so
+  a double tap or retry logs once and `meal.created` fires; the scan records
+  `loggedAt`, the meal and the count. Abandoned scans are swept after 24h
+  by the daily tick.
+  UI `PlatePhotoButton` / `PlatePhotoDialog` beside "Add by scan": pick →
+  compress → read → review. Every row carries an "Estimate · <confidence>"
+  badge, an editable food (candidates or search), amount and unit (only units
+  the food takes), its kcal and Remove; "Add an item" adds rows; the meal is
+  chosen; the footer totals; nothing is logged until "Log N items". No key,
+  an outage or a refusal → the message plus "Add foods by hand" (same
+  review, empty).
+* **Feature 7 — Voice capture.** `use-speech.ts` (`SpeechRecognition` or
+  `webkitSpeechRecognition`; unsupported / denied / no speech / failed).
+  A 44px mic beside the capture field; unsupported or denied (including a
+  home-screen app where Safari refuses it) explains the keyboard's dictation
+  mic. The privacy line says audio goes only to the browser's own speech
+  service. `src/lib/logic/voice-capture.ts` `splitSpokenCapture` turns one
+  sentence into clauses (number words → digits, "remind me to" → "remember
+  to", a meal phrase without a verb gets "ate"; splits on sentence ends and
+  on and / then / also / plus / commas only before a new capture, so "eggs,
+  toast and coffee" stays one food list; at most 8, overflow joined, nothing
+  dropped). Each clause goes through `parseCapture` and is confirmed on its
+  own ("Item 1 of 2", Skip). Typed text that splits offers "Review
+  separately". Permissions-Policy is now `microphone=(self)`.
+* **Feature 2, rest — Ask Claude for unmatched recipe lines.** Opt-in box in
+  the paste review: only the text of the unmatched lines is sent
+  (`ingredient-read.ts`, `readIngredientsWithClaude`, 6/min and 40/day per
+  user); Claude only rewrites each line into name / amount / unit, and the
+  rewrite is matched locally with the same `ingredientCandidates` helper the
+  deterministic parser uses — it never invents nutrition.
+* **`?add=` intents**: `useAddIntent` opens the scan sheet (`?add=scan`, the
+  manifest shortcut) or the plate sheet (`?add=plate`) once and strips the
+  parameter.
+
+### Schema
+* `20261208030000_meal_photo_scans`: new table `MealPhotoScan` (owner
+  cascade, status, model, attempts, extraction JSON, photo bytes + mime,
+  `loggedAt`, `mealId`, `itemCount`), indexed on `(userId, createdAt)` and
+  `(loggedAt, createdAt)`. Additive.
+
+### Decisions
+* Matching after a plate read is local only (own + bundled foods); provider
+  search stays a tap away in the row's picker, so a photo read never fans
+  out to food APIs.
+* The scan row is a draft, like `FoodLabelScan`: not in the backup and not
+  in the Trash; the logged entries are, as usual.
+* Voice drafts are queued and confirmed one by one rather than shown as a
+  combined form: each keeps the existing capture confirm UI and its own
+  Undo.
+* Fixed on the way (found by the phone screenshots): two-column page grids
+  started as an implicit `auto` track, so a long title in "What's next"
+  widened the dashboard past 390px. All such grids now start `grid-cols-1`
+  (`minmax(0,1fr)`), with a regression test; native date/time inputs may
+  shrink (`min-width: 0`).
+
+### Verification
+* Unit +27: `tests/plate-voice.test.ts` (15 — plate parse/salvage, drafts,
+  unit fitting, entry keys, ingredient rewrites, the voice splitter incl. the
+  brief's example → a food draft and a task draft) and
+  `tests/plate-extract.test.ts` (12 — mocked Anthropic: only photos / only the
+  asked-about lines are sent, model env vars, retry once, partial salvage,
+  no retry on rate limit or refusal, no key → manual entry, upload bounds).
+* Integration +7 (`tests/integration/plate-voice.test.ts`): scan stored and
+  matched against the reader's own foods only; not-food; logged through
+  `logFood` once however often sent; another user's scan / food refused;
+  sweep keeps logged and fresh scans; the recipe fallback without a key and
+  its per-user rate limit; validation.
+* E2E +5 (390×844 touch, the plate route mocked — e2e never calls
+  Anthropic): plate review → remove / pick / edit → Log → persisted; no key →
+  "Add foods by hand" via `?add=plate`; voice one sentence → two drafts, Skip
+  one, confirm the other; voice unavailable → dictation help, "Review
+  separately"; and a long-title regression in the overflow sweep.
+* Screenshots looked at: the plate review and the capture sheet listening /
+  queued / unavailable at 390×844 and 375×667, light and dark. Fixes from
+  them: the dashboard grid overflow above; the capture date field poking out
+  of its card at 375px; the plate footer's total sitting under the Log button
+  on phones (now above it).
+* Runs: typecheck clean; lint 0 errors / 63 warnings (baseline); unit 1619;
+  the changed e2e specs (plate-voice, capture, mobile-overflow, axe) 34/34
+  after the last UI fix. FULL_RUNS
+
+### Known limits
+* Plate estimates are estimates: hidden oil, sauces and portions behind
+  other food are the usual misses; the confidence badge and the note say so.
+* iOS home-screen (standalone) apps may refuse Web Speech; the dialog then
+  points to the keyboard's dictation mic, which works everywhere.
+* A plate read is a single pass (no "re-read" of one row); edit the row or
+  pick a food by hand.

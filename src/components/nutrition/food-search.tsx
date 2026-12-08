@@ -37,6 +37,7 @@ import { MEAL_TYPE_META, MEAL_TYPES, type MealType } from "@/lib/enums";
 import { nutrientSnapshotFor } from "@/lib/logic/nutrition";
 import { cn, formatNumber } from "@/lib/utils";
 import { BarcodeScannerButton } from "@/components/nutrition/barcode-scanner";
+import { PlatePhotoButton } from "@/components/nutrition/plate-photo";
 import { QuickAddFoodButton } from "@/components/nutrition/quick-add-food";
 import { logFood, toggleFavoriteFood } from "@/server/actions/nutrition";
 import {
@@ -186,6 +187,8 @@ export function FoodSearch({
         <BarcodeScannerButton onFound={setSelected} date={date} defaultMealType={defaultMealType} />
         {/* Add by scan: barcode / label photo / by hand → review → save (+ log). */}
         <QuickAddFoodButton date={date} defaultMealType={defaultMealType} />
+        {/* A photo of the plate → estimated items → review → log. */}
+        <PlatePhotoButton date={date} defaultMealType={defaultMealType} />
       </div>
 
       {!online && (

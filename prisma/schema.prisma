@@ -112,6 +112,7 @@ model User {
   habitLogs                HabitLog[]
   foodItems                FoodItem[]
   foodLabelScans           FoodLabelScan[]
+  mealPhotoScans           MealPhotoScan[]
   recipes                  Recipe[]
   plannedMeals             PlannedMeal[]
   groceryLists             GroceryList[]
@@ -739,6 +740,38 @@ model FoodLabelScan {
 
   @@index([userId, createdAt])
   @@index([foodItemId])
+}
+
+/// "Snap a plated meal": one photo read by Claude into estimated items. A
+/// draft until the user logs the reviewed rows (loggedAt); drafts are swept
+/// after 24 h with their photo. Logged scans keep the small record copy.
+model MealPhotoScan {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// "extracted" | "partial"
+  status     String  @default("extracted")
+  model      String
+  attempts   Int     @default(1)
+  /// JSON: the validated extraction as returned, before any edit.
+  extraction String?
+
+  /// The ~1024 px record copy, never the full-size photo.
+  photo     Bytes?
+  photoMime String?
+
+  /// Set when the reviewed rows were logged. Null = still a draft.
+  loggedAt  DateTime?
+  /// The meal they were logged into, and how many rows (plain id: a meal
+  /// can be trashed or purged without touching the scan).
+  mealId    String?
+  itemCount Int       @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([loggedAt, createdAt])
 }
 
 model Meal {

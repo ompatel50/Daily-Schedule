@@ -34,6 +34,7 @@ import {
 } from "@/lib/logic/label-scan";
 import { cn } from "@/lib/utils";
 import { lookupBarcodeAction, type FoodResultView } from "@/server/actions/food-search";
+import { useAddIntent } from "@/components/nutrition/use-add-intent";
 
 /**
  * Quick Add Food: "Add by scan" — three ways in, one way out.
@@ -53,6 +54,8 @@ type Step = "choose" | "barcode" | "label" | "review";
 
 export function QuickAddFoodButton({ date, defaultMealType }: { date: string; defaultMealType: MealType }) {
   const [open, setOpen] = React.useState(false);
+  // The "Scan food" home-screen shortcut lands on /nutrition?add=scan.
+  useAddIntent("scan", () => setOpen(true));
   return (
     <>
       <Button type="button" variant="outline" onClick={() => setOpen(true)}>

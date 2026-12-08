@@ -16,7 +16,7 @@ const securityHeaders = [
   // else this app never uses is denied outright.
   {
     key: "Permissions-Policy",
-    value: "camera=(self), microphone=(), geolocation=(), payment=(), usb=()",
+    value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
   },
   ...(process.env.NODE_ENV === "production"
     ? [

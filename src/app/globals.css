@@ -238,3 +238,14 @@
     animation-iteration-count: infinite !important;
   }
 }
+
+/*
+ * Native date/time inputs carry an intrinsic minimum width (the picker
+ * glyph plus the widest formatted value), so in a narrow grid cell they spill
+ * out of their card. Let them shrink to the cell like any other field.
+ */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  min-width: 0;
+}

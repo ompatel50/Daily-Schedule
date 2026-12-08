@@ -213,6 +213,25 @@ The planner **shapes** the schedule; Today **runs** it and the dashboard
   recipe is saved as one of your foods, so it is searchable and loggable by the serving — or by the
   gram once the cooked weight is known. Editing a recipe applies from then on; days already logged
   keep what they said. Deleting goes to the Trash (the recipe and its food come back together).
+  Pasted lines the parser can't match can optionally be sent to Claude (**Ask Claude**, only with
+  `ANTHROPIC_API_KEY`; only those lines' text leaves the server) to be tidied into searchable
+  names — matching stays local and every row is still reviewed.
+* **Snap a plate** (Nutrition, or `/nutrition?add=plate`) — photograph a plated meal, home-cooked
+  or restaurant. Claude lists the foods it can see with an estimated portion and its confidence
+  (Likely / Rough estimate / Unsure); a portion it won't estimate stays blank for you to set,
+  never a typical value. Each item is matched to your own foods (or the local database) and shown
+  on a review sheet where every food, amount and unit can be changed, removed or added to.
+  Nothing is logged until **Log**, which goes through the normal food log (once — a retry never
+  doubles it). A ~1024 px copy of the photo is kept with the logged meal; photos never logged are
+  deleted after a day. Without `ANTHROPIC_API_KEY` the sheet says so and opens for adding the
+  foods by hand.
+* **Voice capture** — the mic button in Capture uses the browser's speech recognition
+  (`webkitSpeechRecognition` on iPhone Safari). Where it isn't available or allowed (including
+  some home-screen apps) it points you to the keyboard's dictation mic instead. One sentence with
+  several things — "two eggs and toast for breakfast, remind me to pay rent Friday" — becomes
+  separate drafts, each shown and confirmed on its own (Skip drops one). Typed or dictated text
+  can be split the same way with **Review separately**. Audio goes only to the browser's own
+  speech service; the app receives text.
 * **Meal plan** (`/nutrition/plan`) — plan foods, recipes or saved meals on any day of the week.
   Planned meals never count toward a day; **Eaten** logs it through the normal food log, once
   (a double tap or a retry logs it a single time). Skip, or remove with Undo.
@@ -252,7 +271,14 @@ The app never writes, uploads or contributes anything to it.
 ANTHROPIC_API_KEY="sk-ant-..."
 # optional, defaults to claude-opus-5-5
 NUTRITION_EXTRACT_MODEL="claude-opus-5-5"
+# optional, plate photos; defaults to NUTRITION_EXTRACT_MODEL
+NUTRITION_PLATE_MODEL="claude-opus-5-5"
 ```
+
+The same key enables **Snap a plate** (`POST /api/nutrition/plate`: 1–2 photos, same size and type
+caps as labels, 6/min and 40/day per user) and the recipe-paste **Ask Claude** fallback (6/min,
+40/day). All three share one contract: the key stays server-side, output is validated with zod,
+nothing is guessed, one retry and then a by-hand path, and a review before anything is saved.
 
 `USDA_API_KEY` is also accepted as an alias for `USDA_FDC_API_KEY`.
 
@@ -286,7 +312,8 @@ the barcode instead. The photo inputs open the phone's camera or library either 
 
 Only a search term or a public barcode, and only when local results are thin — plus, **only when
 you use the label-photo path and have set `ANTHROPIC_API_KEY`**, the 1–2 label photos you took,
-sent to the Anthropic API to be read. Requests are sent
+sent to the Anthropic API to be read. The same holds for the 1–2 photos of **Snap a plate** and,
+when you tap **Ask Claude** on a pasted recipe, the text of the unmatched lines. Requests are sent
 with no cookies and no referrer. Your meals, meal history, goals, health metrics, schedule, habits,
 workouts and notes are never part of a provider request — there is no field in the provider
 interface through which they could travel, and `tests/food-lookup.test.ts` asserts it.
@@ -687,9 +714,9 @@ data anywhere else. If Ollama is off, the assistant says so calmly and the
 rest of the app is untouched.
 
 (The assistant's no-cloud rule is unchanged. The one place the app calls a
-hosted model is Quick Add Food's label-photo path, which is opt-in via
-`ANTHROPIC_API_KEY`, sends only the label photos, and never sees your data —
-see Nutrition → Quick Add Food.)
+hosted model is the opt-in Anthropic path behind `ANTHROPIC_API_KEY`: label
+photos, plate photos, and — only on "Ask Claude" — unmatched recipe lines. It
+sends only those, and never sees the rest of your data — see Nutrition.)
 
 * **Three modes, server-enforced**: read-only (default) answers only; draft
   additionally proposes changes as previews; confirm lets a previewed change

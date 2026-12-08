@@ -38,7 +38,7 @@ import {
 export const DEFAULT_EXTRACT_MODEL = "claude-opus-5-5";
 
 /** Models that accept server-side refusal fallbacks (`fallbacks: "default"`). */
-const FALLBACK_CAPABLE = new Set([
+export const FALLBACK_CAPABLE = new Set([
   "claude-opus-5-5",
   "claude-opus-5",
   "claude-sonnet-5-5",

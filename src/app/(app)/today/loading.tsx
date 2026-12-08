@@ -14,7 +14,7 @@ export default function TodayLoading() {
         <Skeleton className="h-28" />
         <Skeleton className="h-28" />
       </div>
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-2 lg:col-span-2">
           <Skeleton className="h-9 w-56" />
           <Skeleton className="h-16" />
