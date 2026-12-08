@@ -223,7 +223,7 @@ export function ScheduleRow({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span
             className={cn(
-              "text-sm font-medium leading-tight",
+              "min-w-0 text-sm font-medium leading-tight [overflow-wrap:anywhere]",
               done && "line-through",
               skipped && "line-through decoration-dashed",
             )}

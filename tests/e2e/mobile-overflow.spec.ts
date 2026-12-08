@@ -124,16 +124,19 @@ for (const viewport of VIEWPORTS) {
 test.describe("long titles", () => {
   test.use({ storageState: STORAGE.alice, viewport: { width: 375, height: 667 } });
 
-  test("a long planner title truncates instead of widening the dashboard", async ({ page }) => {
+  test("a long unbroken planner title never widens the dashboard, Today or the planner", async ({ page }) => {
     const title = `Overflowcheck${"x".repeat(60)}${Date.now()}`;
     await page.goto("/?capture=1");
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Capture anything").fill(`${title} 11:58pm`);
     await dialog.getByRole("button", { name: "Add item" }).click();
     await expect(page.getByText("Added to your planner").first()).toBeVisible();
-    await page.goto("/");
-    await page.waitForLoadState("networkidle").catch(() => {});
-    const { overflow, offenders } = await overflowReport(page);
-    expect(overflow, offenders.join("\n")).toBeLessThanOrEqual(0);
+    // The dashboard truncates it; Today and the planner wrap it.
+    for (const path of ["/", "/today", "/planner"]) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      const { overflow, offenders } = await overflowReport(page);
+      expect(overflow, `${path}\n${offenders.join("\n")}`).toBeLessThanOrEqual(0);
+    }
   });
 });
