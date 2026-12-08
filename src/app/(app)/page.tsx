@@ -386,7 +386,7 @@ export default async function DashboardPage() {
             )}
             <Link
               href="/inbox"
-              className="mt-3 flex items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground"
+              className="mt-3 flex min-h-11 items-center gap-2 rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground transition-colors hover:text-foreground md:min-h-0"
             >
               <Inbox className="h-3.5 w-3.5" aria-hidden />
               {lifeAdmin.inbox.openCount === 0

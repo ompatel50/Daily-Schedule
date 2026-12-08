@@ -115,7 +115,7 @@ export const AssistantActivity = React.memo(function AssistantActivity(props: {
                   single visible line held about one tool name. */}
               {entry.toolCalls.length > 0 && (
                 <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer select-none py-0.5">
+                  <summary className="touch-target cursor-pointer select-none py-0.5">
                     Tools: {entry.toolCalls.length}
                   </summary>
                   <p className="break-words">

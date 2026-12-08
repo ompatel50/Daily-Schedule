@@ -543,6 +543,8 @@ function RestControl({
         min={0}
         max={3600}
         autoFocus
+        inputMode="numeric"
+        enterKeyHint="done"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {

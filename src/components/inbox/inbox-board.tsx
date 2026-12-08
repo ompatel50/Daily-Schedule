@@ -96,6 +96,15 @@ export function InboxBoard({
 
   React.useEffect(() => setResolving({}), [open]);
 
+  // Ready to type on a desktop. Not on a phone: focusing on arrival scrolls
+  // the field into view (losing the back-navigation scroll position) and
+  // aims the keyboard at a field nobody tapped.
+  React.useEffect(() => {
+    if (window.matchMedia("(pointer: fine)").matches && window.scrollY === 0) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+
   function capture(event: React.FormEvent) {
     event.preventDefault();
     const title = draft.trim();
@@ -175,7 +184,6 @@ export function InboxBoard({
       <form onSubmit={capture} className="flex items-center gap-2">
         <Input
           ref={inputRef}
-          autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           placeholder="What's on your mind?"

@@ -4,6 +4,7 @@ import { BottomTabs } from "@/components/layout/bottom-tabs";
 import { CommandPalette, QuickAddDialog } from "@/components/layout/shell-extras";
 import { UrlIntents } from "@/components/layout/url-intents";
 import { ViewportSync } from "@/components/layout/viewport-sync";
+import { PullToRefresh } from "@/components/layout/pull-to-refresh";
 import { InstallHint } from "@/components/shared/install-hint";
 import { KeyboardShortcuts } from "@/components/layout/keyboard-shortcuts";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -45,6 +46,7 @@ export async function AppShell({ children }: { children: ReactNode }) {
       <ReminderWatcher />
       <PwaRegister />
       <ViewportSync />
+      <PullToRefresh />
       <UrlIntents />
       <InstallHint />
       <BottomTabs />

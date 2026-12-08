@@ -28,7 +28,7 @@ export function RangePicker({ current }: { current: HealthRange }) {
           href={`${pathname}?range=${range}`}
           aria-current={range === current ? "true" : undefined}
           className={cn(
-            "inline-flex min-h-9 items-center rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
+            "touch-target inline-flex min-h-9 items-center rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
             range === current
               ? "bg-domain-health/10 text-domain-health"
               : "text-muted-foreground hover:bg-accent hover:text-foreground",

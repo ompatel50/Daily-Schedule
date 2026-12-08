@@ -136,7 +136,7 @@ export default async function SettingsPage() {
             </p>
             <Link
               href="/settings/data"
-              className="inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              className="touch-target inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
             >
               View your data
             </Link>
@@ -157,7 +157,7 @@ export default async function SettingsPage() {
             </p>
             <Link
               href="/settings/rules"
-              className="inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              className="touch-target inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
             >
               Open automations
             </Link>
@@ -180,7 +180,7 @@ export default async function SettingsPage() {
             </p>
             <Link
               href="/settings/trash"
-              className="inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+              className="touch-target inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
             >
               Open trash
             </Link>

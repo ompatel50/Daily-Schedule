@@ -35,7 +35,7 @@ export default async function DataPage() {
       <div className="space-y-4">
         <Link
           href="/settings"
-          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          className="touch-target inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to settings
         </Link>

@@ -48,7 +48,7 @@ export function HealthNav() {
                 href={tab.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-10 items-center rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                  "touch-target inline-flex min-h-10 items-center rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
                   active
                     ? "bg-domain-health/10 text-domain-health"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",

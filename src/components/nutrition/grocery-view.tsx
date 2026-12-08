@@ -472,6 +472,7 @@ function ManualItemForm({ listId, disabled, onAdded }: { listId: string; disable
         onChange={(event) => setQuantity(event.target.value)}
         placeholder="Qty"
         aria-label="Quantity"
+        enterKeyHint="done"
         className="min-w-0 flex-[1_1_4rem]"
         maxLength={40}
       />

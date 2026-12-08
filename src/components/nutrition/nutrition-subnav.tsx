@@ -28,7 +28,8 @@ export function NutritionSubnav({ active }: { active: (typeof ITEMS)[number]["ke
                   current ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden />
+                {/* On the narrowest phones the labels need the room. */}
+                <Icon className="hidden h-4 w-4 shrink-0 min-[400px]:block" aria-hidden />
                 <span className="truncate">{item.label}</span>
               </Link>
             </li>

@@ -38,6 +38,8 @@ by the browser suites (`responsive.spec.ts`, `mobile-drawer.spec.ts`,
 | `.hover-reveal` | globals.css | Hover-revealed row controls stay hover-only on fine pointers, always visible on touch |
 | 16px inputs | globals.css | `@media (pointer: coarse)` keeps iOS Safari from zooming on focus |
 | Route skeletons | `loading.tsx` per route | Page-shaped placeholders inside the persistent shell |
+| `SwipeRow` | ui/swipe-row.tsx | Swipe actions on list rows (tasks: right = complete, left = Trash; grocery; meal plan). Same actions as the buttons, so the same Undo toasts; direction-locked so a scroll never becomes a swipe |
+| `PullToRefresh` | layout/pull-to-refresh.tsx | Home-screen app only (Safari tabs have their own): pull at scroll-top refetches server data via `router.refresh()`; never starts in a sheet, field, swipe row, chart or horizontal scroller |
 | `usePersistedUIState` | lib/client-state.ts | Session-scoped UI memory (palette recents etc.), swept on sign-out |
 
 ## Module behaviour on phones
